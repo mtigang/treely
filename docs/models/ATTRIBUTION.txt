@@ -1,3 +1,4 @@
-Tree model: christmas-tree.glb from vinish.dev — Creative Commons Attribution 4.0 (CC BY 4.0)
-Source: https://vinish.dev/free-3d-models/christmas
-Fallback CC0: XmasTree.glb from Polygonal Mind via ToxSam/cc0-models-Polygonal-Mind
+Tree: vinish.dev Christmas Tree — CC BY 4.0
+Surroundings: Polygonal Mind christmas pack (Present, CandyCane, MiniTree) — CC0
+Snowman: vinish.dev — CC BY 4.0
+Music: original holiday chimes (not copyrighted commercial tracks)

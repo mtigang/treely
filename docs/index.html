@@ -14,7 +14,7 @@
     header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 16px;flex-wrap:wrap}
     .brand strong{color:var(--accent);letter-spacing:.08em}
     .brand span{color:var(--muted);font-size:.9rem}
-    .main{display:grid;grid-template-columns:300px 1fr;gap:12px}
+    .main{display:grid;grid-template-columns:220px 1fr;gap:12px}
     .side{padding:16px}
     .stage{min-height:62vh;position:relative;overflow:hidden}
     .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
@@ -50,8 +50,7 @@
     <header class="glass">
       <div class="brand"><strong>TREELY</strong><span>امیر — درخت زمستانی من</span></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button id="btnMusic">🎵 موسیقی: خاموش</button>
-        <button id="btnMode">حالت: سه‌بعدی</button>
+        <button id="btnMusic">🎵 موسیقی: روشن</button>
         <button id="btnShare">اشتراک</button>
         <button id="btnFull">تمام‌صفحه</button>
         <button class="primary" id="btnAdd">پیام بگذار</button>
@@ -59,17 +58,16 @@
     </header>
     <div class="main">
       <aside class="side glass">
-        <h1 style="margin:0 0 8px;font-size:1.35rem">درخت زمستانی من</h1>
-        <p class="desc">اینجا می‌تونی یه پیام گرم بذاری و بخشی از درخت من باشی.</p>
-        <p class="desc">به TREELY خوش اومدی — پیام‌ات را روی درخت آویزون کن.</p>
+        <div class="brand" style="margin-bottom:12px"><strong>TREELY</strong></div>
         <div class="stats">
           <div class="stat"><b id="total">0</b><span>پیام</span></div>
           <div class="stat"><b id="visible">0</b><span>زیور</span></div>
         </div>
+        <button class="primary" id="btnAddSide" style="width:100%;margin-top:10px">پیام بگذار</button>
       </aside>
       <section class="stage glass">
         <canvas id="c3d"></canvas>
-        <svg id="c2d" viewBox="0 0 300 440"></svg>
+        
         <div class="toolbar"><button id="btnReload">بازنشانی</button></div>
       </section>
     </div>
@@ -113,7 +111,7 @@
     const API = 'https://treely-api.omidrad1379620.workers.dev';
     const COLORS = ['#e74c3c','#f1c40f','#3498db','#9b59b6','#e67e22','#1abc9c'];
     
-    let musicOn = false;
+    let musicOn = true;
     let audioCtx, musicTimer;
     function playChime(freq, t, dur=0.35){
       if(!audioCtx) return;
@@ -172,7 +170,6 @@
         messages=d.messages||[];
         document.getElementById('total').textContent=d.total||messages.length;
         document.getElementById('visible').textContent=messages.length;
-        draw2d();
         draw3dOrnaments();
       }catch(e){toast('خطا در دریافت پیام‌ها')}
     }
@@ -295,6 +292,36 @@
         scene.add(root);
         window.__treeRoot=root;
         draw3dOrnaments();
+        // Christmas surroundings (CC0) around the tree
+        const propSpecs = [
+          { file:'./models/Present01.glb', pos:[-1.35,0,0.85], scale:0.55, rot:0.4 },
+          { file:'./models/Present02.glb', pos:[1.25,0,0.7], scale:0.5, rot:-0.5 },
+          { file:'./models/Present03.glb', pos:[-0.95,0,-1.1], scale:0.48, rot:1.1 },
+          { file:'./models/CandyCane.glb', pos:[1.05,0,-0.95], scale:0.45, rot:0.2 },
+          { file:'./models/MiniTree.glb', pos:[-1.7,0,-0.35], scale:0.55, rot:0.3 },
+          { file:'./models/snowman.glb', pos:[1.65,0,0.15], scale:0.42, rot:-0.6 },
+        ];
+        propSpecs.forEach((spec)=>{
+          loader.load(spec.file, (g)=>{
+            const obj=g.scene.clone(true);
+            const box=new THREE.Box3().setFromObject(obj);
+            const size=box.getSize(new THREE.Vector3());
+            const maxDim=Math.max(size.x,size.y,size.z)||1;
+            const s=(spec.scale*1.15)/maxDim;
+            obj.scale.setScalar(s);
+            obj.position.set(spec.pos[0], 0, spec.pos[2]);
+            const b2=new THREE.Box3().setFromObject(obj);
+            obj.position.y = -b2.min.y;
+            obj.rotation.y = spec.rot;
+            scene.add(obj);
+          }, undefined, ()=>{});
+        });
+        // snow ground
+        const snow=new THREE.Mesh(
+          new THREE.CircleGeometry(2.4,48),
+          new THREE.MeshStandardMaterial({color:'#e8eef7', roughness:0.95, metalness:0.04})
+        );
+        snow.rotation.x=-Math.PI/2; snow.position.y=0.015; scene.add(snow);
       }, undefined, (err)=>{
         console.error(err);
         toast('بارگذاری مدل درخت ناموفق بود');
@@ -351,7 +378,7 @@
         const mat = new THREE.MeshStandardMaterial({
           color,
           emissive: color,
-          emissiveIntensity: 0.28,
+          emissiveIntensity: 0.85,
           metalness: 0.55,
           roughness: 0.28,
         });
@@ -375,6 +402,10 @@
         const line = new THREE.Line(geom, new THREE.LineBasicMaterial({ color: 0xcfd8e6, transparent: true, opacity: 0.7 }));
         ornamentGroup.add(line);
         ornamentGroup.add(ball);
+        // subtle point glow so messages read better
+        const glow = new THREE.PointLight(color, 0.35, 0.85);
+        glow.position.copy(ball.position);
+        ornamentGroup.add(glow);
       });
     }
 
@@ -392,12 +423,8 @@
     document.getElementById('btnCloseView').onclick=()=>document.getElementById('viewModal').classList.remove('open');
     document.getElementById('btnReload').onclick=load;
     document.getElementById('btnMusic').onclick=()=>{ musicOn=!musicOn; if(musicOn) startMusic(); else stopMusic(); };
-    document.getElementById('btnMode').onclick=()=>{
-      mode=mode==='3d'?'2d':'3d';
-      document.getElementById('btnMode').textContent='حالت: '+(mode==='3d'?'سه‌بعدی':'دوبعدی');
-      document.getElementById('c3d').style.display=mode==='3d'?'block':'none';
-      document.getElementById('c2d').style.display=mode==='3d'?'none':'block';
-    };
+    const sideAdd=document.getElementById('btnAddSide');
+    if(sideAdd) sideAdd.onclick=()=>document.getElementById('addModal').classList.add('open');
     document.getElementById('btnShare').onclick=async()=>{
       try{ if(navigator.share) await navigator.share({title:'TREELY',url:location.href}); else {await navigator.clipboard.writeText(location.href); toast('لینک کپی شد')} }
       catch{ try{await navigator.clipboard.writeText(location.href); toast('لینک کپی شد')}catch{toast('اشتراک ممکن نشد')} }
@@ -421,9 +448,9 @@
       finally{ btn.disabled=false; btn.textContent='ثبت پیام' }
     };
 
-    const unlock=()=>{ if(!musicOn){ musicOn=true; startMusic(); } window.removeEventListener('pointerdown', unlock); };
+    const unlock=()=>{ musicOn=true; startMusic(); window.removeEventListener('pointerdown', unlock); };
     window.addEventListener('pointerdown', unlock, {once:true});
-    try{ init3d(); }catch(e){ mode='2d'; document.getElementById('c3d').style.display='none'; document.getElementById('c2d').style.display='block'; document.getElementById('btnMode').textContent='حالت: دوبعدی'; }
+    try{ init3d(); }catch(e){ toast('WebGL در دسترس نیست'); }
     load();
   </script>
 </body>

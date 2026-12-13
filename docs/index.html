@@ -417,6 +417,17 @@
         camera.aspect=w2/h2; camera.updateProjectionMatrix(); renderer.setSize(w2,h2,false);
       });
       const raycaster=new THREE.Raycaster(); const mouse=new THREE.Vector2();
+      // Only meshes marked as letter hit targets are clickable
+      function collectLetterMeshes(){
+        const meshes=[];
+        ornamentGroup.children.forEach((ch)=>{
+          if(!(ch.userData && ch.userData.msg)) return;
+          ch.traverse((o)=>{
+            if(o.isMesh && o.userData && o.userData.letterHit) meshes.push(o);
+          });
+        });
+        return meshes;
+      }
       function findLetterRoot(obj){
         let o=obj;
         while(o){
@@ -430,104 +441,131 @@
         mouse.x=((ev.clientX-rect.left)/rect.width)*2-1;
         mouse.y=-((ev.clientY-rect.top)/rect.height)*2+1;
         raycaster.setFromCamera(mouse,camera);
-        // Include tree so trunk/foliage occlude letters behind them
+        raycaster.far = 100;
+        const letterMeshes = collectLetterMeshes();
+        if(!letterMeshes.length) return null;
+        const letterHits = raycaster.intersectObjects(letterMeshes, false);
+        if(!letterHits.length) return null;
+        // Occlusion: if tree is closer than the letter, ignore
         const treeRoot = window.__treeRoot;
-        const letterRoots = ornamentGroup.children.filter(o=>o.userData && o.userData.msg);
-        const sceneTargets = [];
-        if(treeRoot) sceneTargets.push(treeRoot);
-        letterRoots.forEach(l=>sceneTargets.push(l));
-        const hits = raycaster.intersectObjects(sceneTargets, true);
-        if(!hits.length) return null;
-        // First hit must belong to a letter — not the tree mesh
-        return findLetterRoot(hits[0].object);
+        if(treeRoot){
+          const treeHits = raycaster.intersectObject(treeRoot, true);
+          if(treeHits.length && treeHits[0].distance < letterHits[0].distance - 0.002){
+            return null;
+          }
+        }
+        return findLetterRoot(letterHits[0].object);
       }
       let hovered=null;
       canvas.addEventListener('pointermove',(ev)=>{
         const obj=pickVisibleLetter(ev);
         if(hovered && hovered!==obj){ hovered.scale.setScalar(hovered.userData.baseScale||1); hovered=null; canvas.style.cursor='default'; }
-        if(obj && obj.userData.msg){ hovered=obj; obj.scale.setScalar((obj.userData.baseScale||1)*1.15); canvas.style.cursor='pointer'; }
+        if(obj && obj.userData.msg){ hovered=obj; obj.scale.setScalar((obj.userData.baseScale||1)*1.12); canvas.style.cursor='pointer'; }
+        else if(!obj){ canvas.style.cursor='default'; }
       });
       canvas.addEventListener('pointerdown',(ev)=>{
         const obj=pickVisibleLetter(ev);
-        if(obj && obj.userData.msg) openView(obj.userData.msg);
+        if(obj && obj.userData.msg){
+          ev.preventDefault();
+          openView(obj.userData.msg);
+        }
+        // clicks on tree / empty space do nothing
       });
     }
 
     function ornamentPositionFromId(id){
       const h = hash(String(id));
-      // Height along canopy (avoid very top tip and base trunk)
-      const t = 0.18 + ((h % 1000) / 1000) * 0.72;
-      const y = 0.95 + t * 2.05;
-      // Never near trunk center: minimum radial distance grows with height
-      const minR = 0.42 + (1 - t) * 0.15;
-      const maxR = 0.55 + t * 0.95;
+      const t = 0.20 + ((h % 1000) / 1000) * 0.68;
+      const y = 1.05 + t * 1.95;
+      const minR = 0.48 + (1 - t) * 0.12;
+      const maxR = 0.62 + t * 0.90;
       const r = minR + ((h >>> 10) % 1000) / 1000 * (maxR - minR);
-      // Prefer front hemisphere so letters face camera (+Z), slight left/right spread
-      const ang = (-0.95 + ((h >>> 3) % 1000) / 1000 * 1.9); // ~ -54° .. +54° around +Z
-      return {
-        x: Math.sin(ang) * r,
-        y,
-        z: Math.cos(ang) * r,
-        t,
-        ang,
-        r
-      };
+      const ang = (-0.9 + ((h >>> 3) % 1000) / 1000 * 1.8);
+      return { x: Math.sin(ang) * r, y, z: Math.cos(ang) * r, t, ang, r };
     }
 
-    function makeLetterFromModel(size, sealColor, detailed){
+    function makeLetterFromModel(size, sealColor){
+      // Hierarchy:
+      // root at branch attach point
+      //  - peg (sticks OUT of tree ~3cm)
+      //  - string hangs down ~3cm from peg tip
+      //  - envelope at end of string (ONLY envelope meshes are clickable)
+      const PEG = 0.09;      // ~3cm outward
+      const STRING = 0.09;   // ~3cm hang
       const group = new THREE.Group();
-      // Hang string
-      const stringLen = size * 0.85;
-      const stringGeo = new THREE.BufferGeometry().setFromPoints([
-        new THREE.Vector3(0, size * 0.55 + stringLen, 0),
-        new THREE.Vector3(0, size * 0.52, 0)
-      ]);
-      group.add(new THREE.Line(stringGeo, new THREE.LineBasicMaterial({ color: 0xcfd8e6, transparent: true, opacity: 0.85 })));
-      // Tiny hook ring
-      group.add(new THREE.Mesh(
-        new THREE.TorusGeometry(size * 0.06, size * 0.012, 6, 12),
-        new THREE.MeshStandardMaterial({ color: 0xd4a017, metalness: 0.7, roughness: 0.25 })
-      ));
-      group.children[group.children.length-1].position.y = size * 0.55 + stringLen;
 
-      // Envelope body (front clear)
-      const fw = size * 1.35, fh = size * 0.95, depth = Math.max(0.012, size * 0.06);
+      // Peg / twig sticking out of the tree
+      const peg = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.008, 0.011, PEG, 6),
+        new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.85, metalness: 0.05 })
+      );
+      peg.rotation.z = Math.PI / 2; // along +X local; we orient group so +X = outward
+      peg.position.x = PEG / 2;
+      peg.userData.letterHit = false;
+      group.add(peg);
+
+      // Small gold ring at peg tip
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.012, 0.003, 6, 10),
+        new THREE.MeshStandardMaterial({ color: 0xd4a017, metalness: 0.75, roughness: 0.25 })
+      );
+      ring.position.x = PEG;
+      ring.rotation.y = Math.PI / 2;
+      ring.userData.letterHit = false;
+      group.add(ring);
+
+      // String hanging down from peg tip
+      const strGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(PEG, 0, 0),
+        new THREE.Vector3(PEG, -STRING, 0)
+      ]);
+      const str = new THREE.Line(strGeo, new THREE.LineBasicMaterial({ color: 0xdde3ec, transparent: true, opacity: 0.9 }));
+      str.userData.letterHit = false;
+      group.add(str);
+
+      // Envelope (hangs at end of string) — only these meshes open the message
+      const env = new THREE.Group();
+      env.position.set(PEG, -STRING - size * 0.48, 0);
+      const fw = size * 1.25, fh = size * 0.88, depth = Math.max(0.01, size * 0.05);
       const body = new THREE.Mesh(
         new THREE.BoxGeometry(fw, fh, depth),
-        new THREE.MeshStandardMaterial({ color: 0xfff6e8, roughness: 0.55, metalness: 0.04, emissive: 0x2a2214, emissiveIntensity: 0.06 })
+        new THREE.MeshStandardMaterial({ color: 0xfff6e8, roughness: 0.55, metalness: 0.03, emissive: 0x1a140c, emissiveIntensity: 0.05 })
       );
-      body.position.y = 0;
-      group.add(body);
-      // Front face paper
+      body.userData.letterHit = true;
+      env.add(body);
       const face = new THREE.Mesh(
-        new THREE.PlaneGeometry(fw * 0.96, fh * 0.92),
-        new THREE.MeshStandardMaterial({ color: 0xfffaf0, roughness: 0.7, metalness: 0.02, side: THREE.FrontSide })
+        new THREE.PlaneGeometry(fw * 0.94, fh * 0.9),
+        new THREE.MeshStandardMaterial({ color: 0xfffaf0, roughness: 0.7, metalness: 0.02 })
       );
       face.position.z = depth * 0.52 + 0.001;
-      group.add(face);
-      // Flap triangle line
-      const foldGeo = new THREE.BufferGeometry().setFromPoints([
-        new THREE.Vector3(-fw * 0.45, fh * 0.38, depth * 0.55),
-        new THREE.Vector3(0, -fh * 0.05, depth * 0.55),
-        new THREE.Vector3(fw * 0.45, fh * 0.38, depth * 0.55)
-      ]);
-      group.add(new THREE.Line(foldGeo, new THREE.LineBasicMaterial({ color: 0xc9ad7d, transparent: true, opacity: 0.9 })));
-      // Postage stamp
+      face.userData.letterHit = true;
+      env.add(face);
       const stamp = new THREE.Mesh(
-        new THREE.BoxGeometry(size * 0.36, size * 0.28, size * 0.02),
+        new THREE.BoxGeometry(size * 0.32, size * 0.24, size * 0.015),
         new THREE.MeshStandardMaterial({ color: sealColor, emissive: sealColor, emissiveIntensity: 0.55, roughness: 0.35, metalness: 0.15 })
       );
-      stamp.position.set(fw * 0.28, fh * 0.22, depth * 0.6);
-      group.add(stamp);
-      // Wax seal
+      stamp.position.set(fw * 0.26, fh * 0.2, depth * 0.58);
+      stamp.userData.letterHit = true;
+      env.add(stamp);
       const seal = new THREE.Mesh(
-        new THREE.CircleGeometry(size * 0.11, 16),
-        new THREE.MeshStandardMaterial({ color: sealColor, emissive: sealColor, emissiveIntensity: 0.9, metalness: 0.45, roughness: 0.25, side: THREE.DoubleSide })
+        new THREE.CircleGeometry(size * 0.09, 14),
+        new THREE.MeshStandardMaterial({ color: sealColor, emissive: sealColor, emissiveIntensity: 0.85, metalness: 0.4, roughness: 0.25, side: THREE.DoubleSide })
       );
-      seal.position.set(-fw * 0.18, -fh * 0.12, depth * 0.62);
-      group.add(seal);
-      // Anchor point (top of string) for hanging offset
-      group.userData.hangOffset = size * 0.55 + stringLen;
+      seal.position.set(-fw * 0.16, -fh * 0.1, depth * 0.6);
+      seal.userData.letterHit = true;
+      env.add(seal);
+      const foldGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(-fw * 0.42, fh * 0.34, depth * 0.55),
+        new THREE.Vector3(0, -fh * 0.04, depth * 0.55),
+        new THREE.Vector3(fw * 0.42, fh * 0.34, depth * 0.55)
+      ]);
+      const fold = new THREE.Line(foldGeo, new THREE.LineBasicMaterial({ color: 0xc9ad7d, transparent: true, opacity: 0.85 }));
+      fold.userData.letterHit = false;
+      env.add(fold);
+      group.add(env);
+
+      group.userData.pegLen = PEG;
+      group.userData.stringLen = STRING;
       return group;
     }
 
@@ -546,56 +584,55 @@
       messages.forEach((m)=>{
         const p = ornamentPositionFromId(m.id);
         const sealColor = m.ornament_color || COLORS[hash(m.id) % COLORS.length];
-        const size = 0.07 + p.t * 0.045;
-        const detailed = p.t > 0.25;
+        const size = 0.065 + p.t * 0.04;
 
-        // Target point outside canopy, then ray inward toward trunk axis
-        const y = THREE.MathUtils.clamp(p.y, treeBox.min.y + treeSize.y * 0.22, treeBox.max.y - treeSize.y * 0.08);
+        const y = THREE.MathUtils.clamp(p.y, treeBox.min.y + treeSize.y * 0.25, treeBox.max.y - treeSize.y * 0.1);
         const dirOut = new THREE.Vector3(p.x, 0, p.z).normalize();
         if (dirOut.lengthSq() < 0.01) dirOut.set(0, 0, 1);
-        const reach = Math.max(treeSize.x, treeSize.z) * 0.9 + 0.5;
+        const reach = Math.max(treeSize.x, treeSize.z) * 0.95 + 0.55;
         const origin = new THREE.Vector3(
           treeCenter.x + dirOut.x * reach,
           y,
           treeCenter.z + dirOut.z * reach
         );
-        const inward = dirOut.clone().multiplyScalar(-1);
-        raycaster.set(origin, inward);
+        raycaster.set(origin, dirOut.clone().multiplyScalar(-1));
         const hits = raycaster.intersectObject(treeRoot, true);
         if (!hits.length) return;
 
-        // Prefer outer surface: first hit from outside is the outer foliage
         const hit = hits[0];
-        // Reject hits too close to trunk axis (middle of tree)
         const radial = Math.hypot(hit.point.x - treeCenter.x, hit.point.z - treeCenter.z);
         const heightRatio = (hit.point.y - treeBox.min.y) / Math.max(treeSize.y, 0.001);
-        const minRadial = 0.22 + (1 - heightRatio) * 0.12;
-        if (radial < minRadial) return;
+        if (radial < 0.28 + (1 - heightRatio) * 0.1) return;
 
-        const surfaceNormal = hit.face
+        let surfaceNormal = hit.face
           ? hit.face.normal.clone().applyNormalMatrix(normalMatrix.getNormalMatrix(hit.object.matrixWorld)).normalize()
           : dirOut.clone();
-        // Force normal to point roughly outward so we hang outside
         if (surfaceNormal.dot(dirOut) < 0) surfaceNormal.negate();
+        // Flatten normal mostly horizontal so peg sticks out sideways
+        surfaceNormal.y *= 0.15;
+        surfaceNormal.normalize();
+        if (surfaceNormal.lengthSq() < 0.01) surfaceNormal.copy(dirOut);
 
-        const letter = makeLetterFromModel(size, sealColor, detailed);
-        const hang = letter.userData.hangOffset || size * 1.2;
-        // Attach: hang point on surface, letter body hangs below/outward
-        const attach = hit.point.clone().addScaledVector(surfaceNormal, 0.03);
+        const letter = makeLetterFromModel(size, sealColor);
+        // Attach at surface; local +X of letter group points outward along surfaceNormal
+        const attach = hit.point.clone().addScaledVector(surfaceNormal, 0.01);
         letter.position.copy(attach);
-        letter.position.y -= hang * 0.15; // slight drop so string reads as hanging
-        // Face camera (+Z) while keeping upright
-        letter.rotation.set(0, 0, 0);
+        // Orient: local +X -> outward normal, local +Y -> world up
+        const outward = surfaceNormal.clone();
+        const up = new THREE.Vector3(0, 1, 0);
+        const m4 = new THREE.Matrix4();
+        // lookAlong X: use basis (outward, up, side)
+        const zAxis = new THREE.Vector3().crossVectors(outward, up);
+        if (zAxis.lengthSq() < 1e-6) zAxis.set(0, 0, 1);
+        zAxis.normalize();
+        const yAxis = new THREE.Vector3().crossVectors(zAxis, outward).normalize();
+        m4.makeBasis(outward, yAxis, zAxis);
+        letter.quaternion.setFromRotationMatrix(m4);
+
         letter.userData.msg = m;
         letter.userData.baseScale = 1;
         letter.userData.isLetter = true;
         ornamentGroup.add(letter);
-
-        // Soft glow only (not clickable)
-        const glow = new THREE.PointLight(sealColor, 0.35, 0.9);
-        glow.position.copy(letter.position);
-        glow.userData.isLetter = false;
-        ornamentGroup.add(glow);
       });
     }
 

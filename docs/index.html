@@ -755,7 +755,7 @@ function openView(m){
 
     function easeInOutCubic(x){ return x<.5 ? 4*x*x*x : 1-Math.pow(-2*x+2,3)/2; }
 
-    function focusLetterById(id, openContent = false){
+    function focusLetterById(id){
       const letter = window.__letterById && window.__letterById[id];
       if(!letter || !camera || !controls) return false;
       const target = letter.position.clone();
@@ -781,10 +781,6 @@ function openView(m){
         else {
           controls.enabled = true;
           controls.minDistance = previousMinDistance;
-          if(openContent){
-            const message = (messages || []).find(item => String(item.id) === String(id));
-            if(message) openView(message);
-          }
         }
       }
       requestAnimationFrame(step);

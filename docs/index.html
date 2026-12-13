@@ -8,7 +8,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
   <style>
     :root { --bg:#0a1628; --panel:rgba(12,24,44,.78); --border:rgba(212,160,23,.28); --text:#f3f6fb; --muted:#a9b7cb; --accent:#d4a017; font-family:Vazirmatn,system-ui,sans-serif; }
-    *{box-sizing:border-box} body{margin:0;min-height:100vh;background:radial-gradient(1200px 700px at 50% -10%,#16325a 0%,var(--bg) 55%,#050b14 100%);color:var(--text)}
+    *{box-sizing:border-box} body{margin:0;min-height:100vh;background:radial-gradient(900px 520px at 50% -5%,#2a4a6e 0%,#152a45 40%,#0b1728 70%,#060d16 100%);color:var(--text)}
     .glass{background:var(--panel);border:1px solid var(--border);backdrop-filter:blur(14px);border-radius:18px;box-shadow:0 10px 40px rgba(0,0,0,.35)}
     .app{max-width:1100px;margin:0 auto;padding:12px;display:grid;gap:12px}
     header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 16px;flex-wrap:wrap}
@@ -40,8 +40,11 @@
     g.orn-group:hover, g.orn-group.selected { filter: drop-shadow(0 0 6px rgba(255,220,140,.85)); }
     g.orn-group:hover { transform: scale(1.18); }
     g.orn-group.selected { transform: scale(1.22); }
-    .flake{position:fixed;top:-10px;border-radius:50%;background:#fff;animation:fall linear infinite;pointer-events:none;z-index:1}
-    @keyframes fall{to{transform:translateY(110vh) translateX(20px)}}
+    .flake{position:fixed;top:-12px;color:#dce9f7;text-shadow:0 0 4px rgba(200,220,255,.45);animation:fall linear infinite;pointer-events:none;z-index:1;line-height:1;user-select:none;opacity:.75}
+    @keyframes fall{
+      0%{transform:translate3d(0,0,0) rotate(0deg)}
+      100%{transform:translate3d(var(--drift,18px),110vh,0) rotate(360deg)}
+    }
     @media(max-width:900px){.main{grid-template-columns:1fr}.stage{order:-1;min-height:55vh}}
   </style>
 </head>
@@ -149,14 +152,18 @@
     let mode = '3d';
     let scene, camera, renderer, controls, ornamentGroup;
 
-    for (let i=0;i<40;i++){
+    const SNOW_CHARS=['❄','❅','❆','✻','✼'];
+    for (let i=0;i<55;i++){
       const f=document.createElement('span');
       f.className='flake';
+      f.textContent=SNOW_CHARS[i%SNOW_CHARS.length];
       f.style.left=Math.random()*100+'%';
-      f.style.width=f.style.height=(2+Math.random()*4)+'px';
-      f.style.opacity=0.35+Math.random()*0.5;
-      f.style.animationDuration=(8+Math.random()*10)+'s';
-      f.style.animationDelay=(Math.random()*8)+'s';
+      const sz=10+Math.random()*14;
+      f.style.fontSize=sz+'px';
+      f.style.opacity=0.35+Math.random()*0.45;
+      f.style.animationDuration=(9+Math.random()*14)+'s';
+      f.style.animationDelay=(-Math.random()*12)+'s';
+      f.style.setProperty('--drift', ((Math.random()*70)-35)+'px');
       document.body.appendChild(f);
     }
 
@@ -264,19 +271,22 @@
       const w=canvas.clientWidth||canvas.parentElement.clientWidth; const h=canvas.clientHeight||Math.max(window.innerHeight*0.55,420);
       renderer.setSize(w,h,false);
       scene=new THREE.Scene();
-      scene.background=new THREE.Color('#0a1628');
-      scene.fog = new THREE.Fog('#0a1628', 6, 14);
+      scene.background=new THREE.Color('#101e32');
+      scene.fog = new THREE.FogExp2(0x1a2f4a, 0.055);
       camera=new THREE.PerspectiveCamera(42,w/h,0.1,100);
       camera.position.set(2.2, 2.4, 4.2);
       controls=new OrbitControls(camera,renderer.domElement);
       controls.enablePan=false; controls.minDistance=2.4; controls.maxDistance=7.5; controls.target.set(0,1.25,0); controls.minPolarAngle=0.25; controls.maxPolarAngle=Math.PI/2.05; controls.update();
-      scene.add(new THREE.AmbientLight(0xb7d0ff,0.55));
+      scene.add(new THREE.AmbientLight(0xc5d8ef,0.7));
       const key=new THREE.DirectionalLight(0xfff1d6,1.35); key.position.set(3,6,2); scene.add(key);
       const rim=new THREE.PointLight(0x7ec8ff,0.7,12); rim.position.set(-2.5,2.2,2.5); scene.add(rim);
       const warm=new THREE.PointLight(0xffb347,0.55,10); warm.position.set(1.5,0.5,-1.5); scene.add(warm);
-      // ground glow
-      const ground=new THREE.Mesh(new THREE.CircleGeometry(2.4,48), new THREE.MeshStandardMaterial({color:'#0e1b2e', roughness:0.95, metalness:0.05}));
-      ground.rotation.x=-Math.PI/2; ground.position.y=-0.02; scene.add(ground);
+      // deep frozen ground under snow layer
+      const ground=new THREE.Mesh(
+        new THREE.CircleGeometry(3.2,64),
+        new THREE.MeshStandardMaterial({color:'#1a2a3d', roughness:0.98, metalness:0.02})
+      );
+      ground.rotation.x=-Math.PI/2; ground.position.y=-0.03; scene.add(ground);
 
       ornamentGroup=new THREE.Group(); scene.add(ornamentGroup);
 
@@ -331,12 +341,30 @@
             scene.add(obj);
           }, undefined, ()=>{});
         });
-        // snow ground
-        const snow=new THREE.Mesh(
-          new THREE.CircleGeometry(2.4,48),
-          new THREE.MeshStandardMaterial({color:'#e8eef7', roughness:0.95, metalness:0.04})
+        // snowy ground: cool blue-grey (not pure white) + soft mounds
+        const snowMat=new THREE.MeshStandardMaterial({
+          color:'#b7c8dc',
+          roughness:0.92,
+          metalness:0.02,
+          emissive:'#6a8098',
+          emissiveIntensity:0.08,
+        });
+        const snow=new THREE.Mesh(new THREE.CircleGeometry(2.85,64), snowMat);
+        snow.rotation.x=-Math.PI/2; snow.position.y=0.012; scene.add(snow);
+        // outer softer snow ring
+        const snowOuter=new THREE.Mesh(
+          new THREE.RingGeometry(2.4, 3.15, 64),
+          new THREE.MeshStandardMaterial({color:'#8fa6bf', roughness:0.96, metalness:0.02, transparent:true, opacity:0.85})
         );
-        snow.rotation.x=-Math.PI/2; snow.position.y=0.015; scene.add(snow);
+        snowOuter.rotation.x=-Math.PI/2; snowOuter.position.y=0.008; scene.add(snowOuter);
+        // irregular snow mounds
+        [[-1.1,0.7,0.22],[1.2,0.55,0.18],[-0.4,-1.15,0.2],[0.85,-0.9,0.16],[-1.45,-0.35,0.15]].forEach(([x,z,s])=>{
+          const m=new THREE.Mesh(
+            new THREE.SphereGeometry(s, 16, 12),
+            new THREE.MeshStandardMaterial({color:'#c2d2e4', roughness:0.95, metalness:0.02})
+          );
+          m.scale.y=0.35; m.position.set(x, 0.02, z); scene.add(m);
+        });
       }, undefined, (err)=>{
         console.error(err);
         toast('بارگذاری مدل درخت ناموفق بود');

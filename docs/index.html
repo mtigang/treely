@@ -71,6 +71,11 @@
     .live-clock{margin-top:12px;text-align:center;color:var(--muted);font-variant-numeric:tabular-nums;font-size:.95rem;letter-spacing:.02em}
     #viewBody{white-space:pre-wrap;word-break:break-word;max-height:min(55vh,420px);overflow:auto;line-height:1.75}
     .char-count{color:var(--muted);font-size:.8rem;text-align:left;direction:ltr}
+    .theme-options{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
+    .theme-choice{display:grid;justify-items:center;gap:7px;padding:9px 5px;border:1px solid rgba(255,255,255,.13);border-radius:12px;background:rgba(255,255,255,.035);font-size:.76rem;transition:border-color .18s,background .18s,transform .18s}
+    .theme-choice.active{border-color:var(--accent);background:rgba(212,160,23,.12);transform:translateY(-2px)}
+    .theme-swatch{width:28px;height:28px;border-radius:50%;border:2px solid rgba(255,255,255,.55);box-shadow:0 2px 10px rgba(0,0,0,.25)}
+    @media(max-width:420px){.theme-options{grid-template-columns:repeat(3,minmax(0,1fr))}}
   </style>
 </head>
 <body>
@@ -100,6 +105,17 @@
     <form class="modal glass" id="addForm">
       <h3>افزودن پیام به درخت</h3>
       <div class="field"><label>نام فرستنده</label><input name="sender" maxlength="40" required placeholder="مثلاً سارا" /></div>
+      <div class="field">
+        <label>تم نامه را انتخاب کن</label>
+        <input type="hidden" name="theme" id="selectedTheme" value="ruby" />
+        <div class="theme-options" id="themeOptions">
+          <button type="button" class="theme-choice active" data-theme="ruby"><span class="theme-swatch" style="background:linear-gradient(145deg,#fff1ed 0 48%,#c0392b 49% 100%)"></span>یاقوتی</button>
+          <button type="button" class="theme-choice" data-theme="gold"><span class="theme-swatch" style="background:linear-gradient(145deg,#fff8df 0 48%,#d4a017 49% 100%)"></span>طلایی</button>
+          <button type="button" class="theme-choice" data-theme="ice"><span class="theme-swatch" style="background:linear-gradient(145deg,#eaf5ff 0 48%,#2e86de 49% 100%)"></span>یخی</button>
+          <button type="button" class="theme-choice" data-theme="forest"><span class="theme-swatch" style="background:linear-gradient(145deg,#edf8ef 0 48%,#2f855a 49% 100%)"></span>جنگلی</button>
+          <button type="button" class="theme-choice" data-theme="violet"><span class="theme-swatch" style="background:linear-gradient(145deg,#f4edff 0 48%,#8b5cf6 49% 100%)"></span>بنفش</button>
+        </div>
+      </div>
       <div class="field"><label>متن پیام</label>
         <textarea name="message" id="msgInput" rows="8" maxlength="1000" required placeholder="پیام گرم خودت را بنویس..."></textarea>
         <div class="char-count"><span id="charCount">0</span>/1000</div>
@@ -134,7 +150,15 @@
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
     const API = 'https://treely-api.omidrad1379620.workers.dev';
-    const COLORS = ['#c0392b', '#d4a017', '#2e86de'];
+    const LETTER_THEMES = {
+      ruby:   { accent:'#c0392b', paper:'#fff1ed', face:'#fff8f5', glow:'#ffe0d8' },
+      gold:   { accent:'#d4a017', paper:'#fff8df', face:'#fffdf2', glow:'#ffedb5' },
+      ice:    { accent:'#2e86de', paper:'#eaf5ff', face:'#f7fbff', glow:'#d5ebff' },
+      forest: { accent:'#2f855a', paper:'#edf8ef', face:'#f7fff8', glow:'#d7f0dd' },
+      violet: { accent:'#8b5cf6', paper:'#f4edff', face:'#fcf9ff', glow:'#e9dcff' },
+    };
+    const THEME_BY_COLOR = Object.fromEntries(Object.values(LETTER_THEMES).map(t => [t.accent, t]));
+    const COLORS = Object.values(LETTER_THEMES).map(t => t.accent);
     
     let musicOn = false;
     let audioCtx = null, musicTimer = null;
@@ -484,7 +508,7 @@
         const obj=pickVisibleLetter(ev);
         if(obj && obj.userData.msg){
           ev.preventDefault();
-          openView(obj.userData.msg);
+          focusLetterById(obj.userData.msgId);
         }
         // clicks on tree / empty space do nothing
       });
@@ -539,8 +563,9 @@
       env.position.set(0, -STRING - size * 0.46, PEG);
       const fw = size * 1.28, fh = size * 0.9, depth = Math.max(0.012, size * 0.05);
       // Ensure valid color even if API returns empty
-      const accent = new THREE.Color(sealColor || '#d4a017');
-      const paperEmissive = new THREE.Color(0xffe0a0);
+      const theme = THEME_BY_COLOR[sealColor] || LETTER_THEMES.gold;
+      const accent = new THREE.Color(theme.accent);
+      const paperEmissive = new THREE.Color(theme.glow);
 
       // Soft colored aura behind each envelope (independent of scene lights/fog)
       const aura = new THREE.Mesh(
@@ -560,7 +585,7 @@
       env.add(aura);
 
       const bodyMat = new THREE.MeshStandardMaterial({
-        color: 0xfff7ea, roughness: 0.4, metalness: 0.04,
+        color: theme.paper, roughness: 0.4, metalness: 0.04,
         emissive: paperEmissive, emissiveIntensity: 0.7,
       });
       bodyMat.fog = false;
@@ -569,7 +594,7 @@
       env.add(body);
 
       const faceMat = new THREE.MeshStandardMaterial({
-        color: 0xfffaf2, roughness: 0.5, metalness: 0.02,
+        color: theme.face, roughness: 0.5, metalness: 0.02,
         emissive: paperEmissive, emissiveIntensity: 0.55,
       });
       faceMat.fog = false;
@@ -582,7 +607,7 @@
       const glowFace = new THREE.Mesh(
         new THREE.PlaneGeometry(fw * 0.94, fh * 0.9),
         new THREE.MeshBasicMaterial({
-          color: 0xfff1c8, transparent: true, opacity: 0.5, fog: false,
+          color: theme.glow, transparent: true, opacity: 0.42, fog: false,
         })
       );
       glowFace.position.z = depth * 0.53 + 0.001;
@@ -758,8 +783,6 @@ function openView(m){
         if(u < 1) requestAnimationFrame(step);
         else {
           controls.enabled = true;
-          const m = letter.userData.msg;
-          if(m) openView(m);
         }
       }
       requestAnimationFrame(step);
@@ -783,10 +806,9 @@ function openView(m){
       tbody.querySelectorAll('tr.author-row').forEach((row)=>{
         row.addEventListener('click',()=>{
           const id = row.getAttribute('data-id');
-          if(!focusLetterById(id)){
-            const m = messages.find(x=>x.id===id);
-            if(m) openView(m);
-          }
+          const stage = document.querySelector('.stage');
+          if(stage) stage.scrollIntoView({ behavior:'smooth', block:'center' });
+          requestAnimationFrame(()=>requestAnimationFrame(()=>focusLetterById(id)));
         });
       });
     }
@@ -809,6 +831,15 @@ function openView(m){
     document.getElementById('btnCloseView').onclick=()=>document.getElementById('viewModal').classList.remove('open');
     const moreBtn2=document.getElementById('btnMore'); if(moreBtn2) moreBtn2.onclick=()=>load(false);
 
+    const selectedTheme=document.getElementById('selectedTheme');
+    document.querySelectorAll('.theme-choice').forEach((choice)=>{
+      choice.addEventListener('click',()=>{
+        document.querySelectorAll('.theme-choice').forEach(x=>x.classList.remove('active'));
+        choice.classList.add('active');
+        if(selectedTheme) selectedTheme.value=choice.dataset.theme || 'ruby';
+      });
+    });
+
     const msgInput=document.getElementById('msgInput');
     const charCount=document.getElementById('charCount');
     if(msgInput && charCount){
@@ -822,10 +853,12 @@ function openView(m){
       const fd=new FormData(e.target);
       const sender=String(fd.get('sender')||'').trim();
       const message=String(fd.get('message')||'').trim();
+      const themeId=String(fd.get('theme')||'ruby');
+      const selectedPalette=LETTER_THEMES[themeId] || LETTER_THEMES.ruby;
       if(message.length>1000){ toast('حداکثر ۱۰۰۰ نویسه'); return; }
       const btn=document.getElementById('btnSubmit'); btn.disabled=true; btn.textContent='در حال ارسال...';
       try{
-        const r=await fetch(API+'/api/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tree_id:'main',sender_name:sender,message})});
+        const r=await fetch(API+'/api/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tree_id:'main',sender_name:sender,message,ornament_color:selectedPalette.accent})});
         const d=await r.json();
         if(!r.ok) throw new Error(d.error||'خطا');
         document.getElementById('addModal').classList.remove('open');

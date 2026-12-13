@@ -867,7 +867,7 @@ function openView(m){
         e.target.reset();
         if(selectedTheme) selectedTheme.value='ruby';
         document.querySelectorAll('.theme-choice').forEach(x=>x.classList.toggle('active',x.dataset.theme==='ruby'));
-        toast('پیام با موفقیت روی درخت نشست');
+        toast('پیام ثبت شد و فقط در بخش مالک قابل مشاهده است');
         await load(true);
       }catch(err){ toast(err.message||'ارسال ناموفق') }
       finally{ btn.disabled=false; btn.textContent='ثبت پیام' }

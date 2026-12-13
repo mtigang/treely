@@ -46,6 +46,7 @@
     <header class="glass">
       <div class="brand"><strong>TREELY</strong><span>امیر — درخت زمستانی من</span></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button id="btnMusic">🎵 موسیقی: خاموش</button>
         <button id="btnMode">حالت: سه‌بعدی</button>
         <button id="btnShare">اشتراک</button>
         <button id="btnFull">تمام‌صفحه</button>
@@ -64,7 +65,7 @@
       </aside>
       <section class="stage glass">
         <canvas id="c3d"></canvas>
-        <svg id="c2d" viewBox="0 0 300 420"></svg>
+        <svg id="c2d" viewBox="0 0 300 440"></svg>
         <div class="toolbar"><button id="btnReload">بازنشانی</button></div>
       </section>
     </div>
@@ -107,6 +108,41 @@
 
     const API = 'https://treely-api.omidrad1379620.workers.dev';
     const COLORS = ['#e74c3c','#f1c40f','#3498db','#9b59b6','#e67e22','#1abc9c'];
+    
+    let musicOn = false;
+    let audioCtx, musicTimer;
+    function playChime(freq, t, dur=0.35){
+      if(!audioCtx) return;
+      const o=audioCtx.createOscillator();
+      const g=audioCtx.createGain();
+      o.type='triangle';
+      o.frequency.value=freq;
+      g.gain.setValueAtTime(0.0001,t);
+      g.gain.exponentialRampToValueAtTime(0.08,t+0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(t); o.stop(t+dur+0.02);
+    }
+    function startMusic(){
+      if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+      if(audioCtx.state==='suspended') audioCtx.resume();
+      stopMusic();
+      const melody=[523.25,659.25,783.99,1046.5,783.99,659.25,587.33,523.25,659.25,783.99,659.25,523.25];
+      const loop=()=>{
+        if(!musicOn) return;
+        const now=audioCtx.currentTime;
+        melody.forEach((f,i)=>playChime(f, now+i*0.42, 0.38));
+        musicTimer=setTimeout(loop, melody.length*420);
+      };
+      loop();
+      document.getElementById('btnMusic').textContent='🎵 موسیقی: روشن';
+    }
+    function stopMusic(){
+      if(musicTimer) clearTimeout(musicTimer);
+      musicTimer=null;
+      const b=document.getElementById('btnMusic'); if(b) b.textContent='🎵 موسیقی: خاموش';
+    }
+
     let messages = [];
     let mode = '3d';
     let scene, camera, renderer, controls, ornamentGroup;
@@ -139,21 +175,45 @@
 
     function draw2d(){
       const svg=document.getElementById('c2d');
-      svg.innerHTML=`
-        <polygon points="150,40 60,160 240,160" fill="#1d6a3c"/>
-        <polygon points="150,90 45,210 255,210" fill="#1a5f36"/>
-        <polygon points="150,145 35,280 265,280" fill="#174f2e"/>
-        <rect x="138" y="280" width="24" height="60" rx="4" fill="#6b4423"/>
-        <polygon points="150,18 158,36 142,36" fill="#f1c40f"/>`;
-      messages.slice(0,60).forEach((m,i)=>{
-        const h=hash(m.id); const layer=i%3; const y=90+layer*55+(h%35);
-        const spread=35+layer*28; const x=150+((h%100)/100-0.5)*spread*2;
-        const c=document.createElementNS('http://www.w3.org/2000/svg','circle');
-        c.setAttribute('cx',x); c.setAttribute('cy',y); c.setAttribute('r',6);
-        c.setAttribute('fill', m.ornament_color||COLORS[h%COLORS.length]);
-        c.style.cursor='pointer';
-        c.addEventListener('click',()=>openView(m));
-        svg.appendChild(c);
+      let html = `
+        <defs>
+          <radialGradient id="bg2" cx="50%" cy="20%" r="70%">
+            <stop offset="0%" stop-color="#1a3358" stop-opacity="0.55"/>
+            <stop offset="100%" stop-color="#0a1628" stop-opacity="0"/>
+          </radialGradient>
+          <linearGradient id="foliage" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#2f9e57"/>
+            <stop offset="100%" stop-color="#145a32"/>
+          </linearGradient>
+        </defs>
+        <rect width="300" height="440" fill="url(#bg2)"/>
+        <ellipse cx="150" cy="400" rx="70" ry="12" fill="#0b1524" opacity="0.55"/>
+        <rect x="140" y="330" width="20" height="55" rx="4" fill="#6b4423"/>
+        <polygon points="150,48 78,150 222,150" fill="url(#foliage)"/>
+        <polygon points="150,95 60,210 240,210" fill="#1d7a40"/>
+        <polygon points="150,145 48,285 252,285" fill="#176636"/>
+        <polygon points="150,200 40,345 260,345" fill="#145a32"/>
+        <polygon points="150,28 160,48 140,48" fill="#f1c40f"/>
+        <circle cx="150" cy="28" r="5" fill="#ffe08a"/>
+        <path d="M90 160 Q150 175 210 160" stroke="#f1c40f" stroke-width="2" fill="none" opacity="0.7"/>
+        <path d="M75 230 Q150 250 225 230" stroke="#f1c40f" stroke-width="2" fill="none" opacity="0.7"/>
+        <path d="M65 300 Q150 320 235 300" stroke="#f1c40f" stroke-width="2" fill="none" opacity="0.7"/>`;
+      messages.slice(0,50).forEach((m,i)=>{
+        const h=hash(m.id);
+        const band = i % 4;
+        const yBase = [120, 180, 245, 310][band];
+        const y = yBase + (h % 28) - 10;
+        const halfW = [45, 65, 85, 100][band];
+        const x = 150 + ((h % 1000) / 1000 - 0.5) * halfW * 1.7;
+        const color = m.ornament_color || COLORS[h % COLORS.length];
+        html += `<circle class="orn" data-i="${i}" cx="${x}" cy="${y}" r="7" fill="${color}" stroke="#fff8" stroke-width="1" style="cursor:pointer"/>`;
+      });
+      svg.innerHTML = html;
+      svg.querySelectorAll('.orn').forEach((el)=>{
+        el.addEventListener('click',()=>{
+          const i=Number(el.getAttribute('data-i'));
+          if(messages[i]) openView(messages[i]);
+        });
       });
     }
 
@@ -170,7 +230,7 @@
       camera=new THREE.PerspectiveCamera(42,w/h,0.1,100);
       camera.position.set(2.2, 2.4, 4.2);
       controls=new OrbitControls(camera,renderer.domElement);
-      controls.enablePan=false; controls.minDistance=2.2; controls.maxDistance=8; controls.target.set(0,1.1,0); controls.update();
+      controls.enablePan=false; controls.minDistance=2.4; controls.maxDistance=7.5; controls.target.set(0,1.25,0); controls.minPolarAngle=0.25; controls.maxPolarAngle=Math.PI/2.05; controls.update();
       scene.add(new THREE.AmbientLight(0xb7d0ff,0.55));
       const key=new THREE.DirectionalLight(0xfff1d6,1.35); key.position.set(3,6,2); scene.add(key);
       const rim=new THREE.PointLight(0x7ec8ff,0.7,12); rim.position.set(-2.5,2.2,2.5); scene.add(rim);
@@ -211,7 +271,7 @@
         toast('بارگذاری مدل درخت ناموفق بود');
       });
 
-      function animate(){requestAnimationFrame(animate); controls.update(); renderer.render(scene,camera)}
+      function animate(){requestAnimationFrame(animate); if(camera.position.y<0.35) camera.position.y=0.35; controls.update(); renderer.render(scene,camera)}
       animate();
       window.addEventListener('resize',()=>{
         const w2=canvas.clientWidth||canvas.parentElement.clientWidth; const h2=canvas.clientHeight||Math.max(window.innerHeight*0.55,420);
@@ -228,28 +288,37 @@
       });
     }
 
+    function ornamentPosition(i, total){
+      const n = Math.max(total, 1);
+      const t = (i + 0.5) / n;
+      const y = 0.55 + t * 2.55;
+      const radius = 0.18 + t * 1.05;
+      const turns = 4.2;
+      const angle = i * (Math.PI * 2 * turns / Math.max(n, 8));
+      const r = radius * (0.92 + (hash(String(i)) % 15) / 100);
+      return { x: Math.cos(angle) * r, y, z: Math.sin(angle) * r };
+    }
+
     function draw3dOrnaments(){
       if(!ornamentGroup) return;
       while(ornamentGroup.children.length) ornamentGroup.remove(ornamentGroup.children[0]);
-      messages.slice(0,80).forEach((m,i)=>{
+      const list = messages.slice(0, 70);
+      list.forEach((m,i)=>{
         const h=hash(m.id);
-        // cone-like placement around the loaded tree
-        const t=(i+1)/Math.max(messages.length,1);
-        const y=0.35 + (h%100)/100*2.35;
-        const radius=0.25 + (1 - y/2.8)*0.95 + (h%20)/100;
-        const angle=((h%360)+i*37)*(Math.PI/180);
+        const p = ornamentPosition(i, list.length);
         const mesh=new THREE.Mesh(
-          new THREE.SphereGeometry(0.07,16,16),
+          new THREE.SphereGeometry(0.065, 16, 16),
           new THREE.MeshStandardMaterial({
-            color:m.ornament_color||COLORS[h%COLORS.length],
-            emissive:m.ornament_color||COLORS[h%COLORS.length],
-            emissiveIntensity:0.35,
-            metalness:0.45,
-            roughness:0.25
+            color: m.ornament_color || COLORS[h % COLORS.length],
+            emissive: m.ornament_color || COLORS[h % COLORS.length],
+            emissiveIntensity: 0.4,
+            metalness: 0.5,
+            roughness: 0.22,
           })
         );
-        mesh.position.set(Math.cos(angle)*radius, y, Math.sin(angle)*radius);
-        mesh.userData.msg=m; ornamentGroup.add(mesh);
+        mesh.position.set(p.x, p.y, p.z);
+        mesh.userData.msg = m;
+        ornamentGroup.add(mesh);
       });
     }
 
@@ -265,6 +334,7 @@
     document.getElementById('btnCancel').onclick=()=>document.getElementById('addModal').classList.remove('open');
     document.getElementById('btnCloseView').onclick=()=>document.getElementById('viewModal').classList.remove('open');
     document.getElementById('btnReload').onclick=load;
+    document.getElementById('btnMusic').onclick=()=>{ musicOn=!musicOn; if(musicOn) startMusic(); else stopMusic(); };
     document.getElementById('btnMode').onclick=()=>{
       mode=mode==='3d'?'2d':'3d';
       document.getElementById('btnMode').textContent='حالت: '+(mode==='3d'?'سه‌بعدی':'دوبعدی');
@@ -294,6 +364,8 @@
       finally{ btn.disabled=false; btn.textContent='ثبت پیام' }
     };
 
+    const unlock=()=>{ if(!musicOn){ musicOn=true; startMusic(); } window.removeEventListener('pointerdown', unlock); };
+    window.addEventListener('pointerdown', unlock, {once:true});
     try{ init3d(); }catch(e){ mode='2d'; document.getElementById('c3d').style.display='none'; document.getElementById('c2d').style.display='block'; document.getElementById('btnMode').textContent='حالت: دوبعدی'; }
     load();
   </script>

@@ -304,8 +304,8 @@
       const w=canvas.clientWidth||canvas.parentElement.clientWidth; const h=canvas.clientHeight||Math.max(window.innerHeight*0.55,420);
       renderer.setSize(w,h,false);
       scene=new THREE.Scene();
-      scene.background=new THREE.Color('#dce9f5');
-      scene.fog = new THREE.Fog(0xdce9f5, 7, 24);
+      scene.background=new THREE.Color('#b8c9db');
+      scene.fog = new THREE.Fog(0xb8c9db, 6, 22);
       camera=new THREE.PerspectiveCamera(42,w/h,0.1,100);
       camera.position.set(0, 2.25, 5.6);
       controls=new OrbitControls(camera,renderer.domElement);
@@ -317,14 +317,14 @@
       const warm=new THREE.PointLight(0xffc56a,0.85,12); warm.position.set(1.5,1.2,-1.2); scene.add(warm);
       const treeGlow=new THREE.PointLight(0xffe09a,1.1,6); treeGlow.position.set(0,1.8,0.6); scene.add(treeGlow);
       // deep frozen ground under snow layer
-      const ground=new THREE.Mesh(new THREE.PlaneGeometry(80,80),new THREE.MeshStandardMaterial({color:0xf0f6fc,roughness:1}));
+      const ground=new THREE.Mesh(new THREE.PlaneGeometry(80,80),new THREE.MeshStandardMaterial({color:0x9eb4c9,roughness:0.98,metalness:0.02}));
       ground.rotation.x=-Math.PI/2; ground.position.y=-0.035; scene.add(ground);
       const snowHills=new THREE.Group();
-      [[-5,-2,1.1],[4,-3,1.4],[-3,4,1.3],[5,4,1.6],[-7,1,1.8],[7,0,1.5]].forEach(([x,z,r])=>{const h=new THREE.Mesh(new THREE.SphereGeometry(r,20,14),new THREE.MeshStandardMaterial({color:0xf7fbff,roughness:1}));h.scale.y=0.34;h.position.set(x,r*0.1,z);snowHills.add(h)});scene.add(snowHills);
+      [[-5,-2,1.1],[4,-3,1.4],[-3,4,1.3],[5,4,1.6],[-7,1,1.8],[7,0,1.5],[-2,6,1.2],[6,-5,1.3],[-6,-4,1.5],[3,5,1.1]].forEach(([x,z,r])=>{const h=new THREE.Mesh(new THREE.SphereGeometry(r,20,14),new THREE.MeshStandardMaterial({color:0xa8bdd2,roughness:0.97,metalness:0.02,emissive:0x4a6078,emissiveIntensity:0.04}));h.scale.y=0.34;h.position.set(x,r*0.1,z);snowHills.add(h)});scene.add(snowHills);
       const snowCount=650,snowPositions=new Float32Array(snowCount*3),snowSpeeds=new Float32Array(snowCount);
       for(let i=0;i<snowCount;i++){snowPositions[i*3]=(Math.random()-.5)*18;snowPositions[i*3+1]=Math.random()*10;snowPositions[i*3+2]=(Math.random()-.5)*16;snowSpeeds[i]=.45+Math.random()*.9}
       const snowGeo=new THREE.BufferGeometry();snowGeo.setAttribute('position',new THREE.BufferAttribute(snowPositions,3));
-      const snowPoints=new THREE.Points(snowGeo,new THREE.PointsMaterial({color:0xffffff,size:.045,transparent:true,opacity:.9}));scene.add(snowPoints);
+      const snowPoints=new THREE.Points(snowGeo,new THREE.PointsMaterial({color:0xc5d6e8,size:.05,transparent:true,opacity:.88}));scene.add(snowPoints);
 
       ornamentGroup=new THREE.Group(); scene.add(ornamentGroup);
 
@@ -385,25 +385,25 @@
         });
         // snowy ground: cool blue-grey (not pure white) + soft mounds
         const snowMat=new THREE.MeshStandardMaterial({
-          color:'#b7c8dc',
-          roughness:0.92,
+          color:'#a9bfd4',
+          roughness:0.94,
           metalness:0.02,
-          emissive:'#6a8098',
-          emissiveIntensity:0.08,
+          emissive:'#5d738c',
+          emissiveIntensity:0.07,
         });
-        const snow=new THREE.Mesh(new THREE.CircleGeometry(2.85,64), snowMat);
+        const snow=new THREE.Mesh(new THREE.CircleGeometry(3.4,64), snowMat);
         snow.rotation.x=-Math.PI/2; snow.position.y=0.012; scene.add(snow);
         // outer softer snow ring
         const snowOuter=new THREE.Mesh(
-          new THREE.RingGeometry(2.4, 3.15, 64),
-          new THREE.MeshStandardMaterial({color:'#8fa6bf', roughness:0.96, metalness:0.02, transparent:true, opacity:0.85})
+          new THREE.RingGeometry(3.0, 4.2, 64),
+          new THREE.MeshStandardMaterial({color:'#8da3bb', roughness:0.97, metalness:0.02, transparent:true, opacity:0.9})
         );
         snowOuter.rotation.x=-Math.PI/2; snowOuter.position.y=0.008; scene.add(snowOuter);
-        // irregular snow mounds
-        [[-1.1,0.7,0.22],[1.2,0.55,0.18],[-0.4,-1.15,0.2],[0.85,-0.9,0.16],[-1.45,-0.35,0.15]].forEach(([x,z,s])=>{
+        // irregular snow mounds around tree
+        [[-1.1,0.7,0.22],[1.2,0.55,0.18],[-0.4,-1.15,0.2],[0.85,-0.9,0.16],[-1.45,-0.35,0.15],[0.2,1.35,0.19],[1.55,-0.15,0.17],[-1.6,0.9,0.2]].forEach(([x,z,s])=>{
           const m=new THREE.Mesh(
             new THREE.SphereGeometry(s, 16, 12),
-            new THREE.MeshStandardMaterial({color:'#c2d2e4', roughness:0.95, metalness:0.02})
+            new THREE.MeshStandardMaterial({color:'#b3c6d9', roughness:0.96, metalness:0.02, emissive:'#5a7088', emissiveIntensity:0.05})
           );
           m.scale.y=0.35; m.position.set(x, 0.02, z); scene.add(m);
         });
@@ -491,7 +491,7 @@
       //  - peg along +Z (out toward camera / outward applied in draw)
       //  - string down -Y
       //  - envelope faces +Z (forward)
-      const PEG = 0.09;
+      const PEG = 0.15;
       const STRING = 0.09;
       const group = new THREE.Group();
 

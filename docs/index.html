@@ -93,8 +93,8 @@
     <section class="board glass">
       <h3>جدیدترین نامه‌ها</h3>
       <table>
-        <thead><tr><th>نام</th><th>زمان</th></tr></thead>
-        <tbody id="recentBody"><tr><td colspan="2" class="empty">هنوز نامه‌ای نیست</td></tr></tbody>
+        <thead><tr><th>نام</th><th>زمان</th><th>وضعیت</th></tr></thead>
+        <tbody id="recentBody"><tr><td colspan="3" class="empty">هنوز نامه‌ای نیست</td></tr></tbody>
       </table>
       <div class="live-clock" id="liveClock">—</div>
     </section>
@@ -328,7 +328,7 @@
           svg.querySelectorAll('.orn-group').forEach(g=>g.classList.remove('selected'));
           el.classList.add('selected');
           const i=Number(el.getAttribute('data-i'));
-          if(messages[i]) openView(messages[i]);
+          
         });
       });
     }
@@ -503,7 +503,7 @@
         const obj=pickVisibleLetter(ev);
         if(obj && obj.userData.msg){
           ev.preventDefault();
-          focusLetterById(obj.userData.msgId, true);
+          focusLetterById(obj.userData.msgId);
         }
         // clicks on tree / empty space do nothing
       });
@@ -796,14 +796,14 @@ function openView(m){
       if(!tbody) return;
       const list = (messages || []).slice().sort((a,b)=> String(b.created_at).localeCompare(String(a.created_at))).slice(0, 12);
       if(!list.length){
-        tbody.innerHTML = '<tr><td colspan="2" class="empty">هنوز نامه‌ای نیست</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="3" class="empty">هنوز نامه‌ای نیست</td></tr>';
         return;
       }
       tbody.innerHTML = list.map((m)=>{
         const d = new Date(m.created_at);
         const when = isNaN(d) ? '' : new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short'}).format(d);
         const name = (m.sender_name||'ناشناس').replace(/[<>&]/g,'');
-        return '<tr class="author-row" data-id="'+m.id+'"><td>'+name+'</td><td>'+when+'</td></tr>';
+        return '<tr class="author-row" data-id="'+m.id+'"><td>'+name+'</td><td>'+when+'</td><td><span class="private-status">خصوصی</span></td></tr>';
       }).join('');
       tbody.querySelectorAll('tr.author-row').forEach((row)=>{
         row.addEventListener('click',()=>{
@@ -867,7 +867,7 @@ function openView(m){
         e.target.reset();
         if(selectedTheme) selectedTheme.value='ruby';
         document.querySelectorAll('.theme-choice').forEach(x=>x.classList.toggle('active',x.dataset.theme==='ruby'));
-        toast('پیام ثبت شد و فقط در بخش مالک قابل مشاهده است');
+        toast('نامه روی درخت ثبت شد؛ متن آن خصوصی است');
         await load(true);
       }catch(err){ toast(err.message||'ارسال ناموفق') }
       finally{ btn.disabled=false; btn.textContent='ثبت پیام' }

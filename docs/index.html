@@ -451,7 +451,7 @@
         toast('بارگذاری مدل درخت ناموفق بود');
       });
 
-      function animate(){requestAnimationFrame(animate);if(camera.position.y<.35)camera.position.y=.35;controls.update();const sp=snowGeo.attributes.position.array;for(let i=0;i<snowCount;i++){const k=i*3;sp[k+1]-=snowSpeeds[i]*.016;sp[k]+=Math.sin(performance.now()*.00025+i)*.0008;if(sp[k+1]<-.2){sp[k+1]=9+Math.random()*2;sp[k]=(Math.random()-.5)*18;sp[k+2]=(Math.random()-.5)*16}}snowGeo.attributes.position.needsUpdate=true;renderer.render(scene,camera)}
+      function animate(){requestAnimationFrame(animate);if(camera.position.y<.35)camera.position.y=.35;controls.update();if(ornamentGroup){const pulse=.45+.2*Math.sin(performance.now()*0.0025);ornamentGroup.traverse(o=>{if(o.userData&&o.userData.pulse&&o.material){o.material.opacity=o.userData.pulseBase!=null?o.userData.pulseBase*pulse:pulse;}});};const sp=snowGeo.attributes.position.array;for(let i=0;i<snowCount;i++){const k=i*3;sp[k+1]-=snowSpeeds[i]*.016;sp[k]+=Math.sin(performance.now()*.00025+i)*.0008;if(sp[k+1]<-.2){sp[k+1]=9+Math.random()*2;sp[k]=(Math.random()-.5)*18;sp[k+2]=(Math.random()-.5)*16}}snowGeo.attributes.position.needsUpdate=true;renderer.render(scene,camera)}
       animate();
       window.addEventListener('resize',()=>{
         const w2=canvas.clientWidth||canvas.parentElement.clientWidth; const h2=canvas.clientHeight||Math.max(window.innerHeight*0.55,420);
@@ -562,7 +562,7 @@
       const accent = new THREE.Color(theme.accent);
       const paperEmissive = new THREE.Color(theme.glow);
 
-      // Root light fix: MeshBasic face/stamp = always lit (not scene-light dependent)
+      // Bright paper + additive shine on the letter itself
       const paper = theme.paper || '#fff8ee';
       const faceCol = theme.face || '#fffdf8';
       const body = new THREE.Mesh(
@@ -580,20 +580,46 @@
       face.userData.letterHit = true;
       env.add(face);
 
-      // Soft warm edge light strip (subtle, not a backdrop plate)
-      const edge = new THREE.Mesh(
-        new THREE.PlaneGeometry(fw * 0.94, fh * 0.08),
-        new THREE.MeshBasicMaterial({ color: paperEmissive, transparent: true, opacity: 0.55, fog: false })
+      // Shine layer on paper (additive) — makes the letter glow
+      const shine = new THREE.Mesh(
+        new THREE.PlaneGeometry(fw * 0.92, fh * 0.88),
+        new THREE.MeshBasicMaterial({
+          color: 0xfff6dd,
+          transparent: true,
+          opacity: 0.55,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          fog: false,
+        })
       );
-      edge.position.set(0, fh * 0.38, depth * 0.54);
-      edge.userData.letterHit = false;
-      env.add(edge);
+      shine.position.z = depth * 0.54;
+      shine.userData.letterHit = true;
+      shine.userData.pulse = true; shine.userData.pulseBase = 0.55;
+      env.add(shine);
+
+      // Soft halo just around letter (small, not a big color plate)
+      const halo = new THREE.Mesh(
+        new THREE.CircleGeometry(Math.max(fw, fh) * 0.55, 20),
+        new THREE.MeshBasicMaterial({
+          color: 0xffe9b0,
+          transparent: true,
+          opacity: 0.28,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          fog: false,
+          side: THREE.DoubleSide,
+        })
+      );
+      halo.position.z = -0.01;
+      halo.userData.letterHit = false;
+      halo.userData.pulse = true; halo.userData.pulseBase = 0.28;
+      env.add(halo);
 
       const glint = new THREE.Mesh(
-        new THREE.CircleGeometry(size * 0.06, 10),
-        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, fog: false })
+        new THREE.CircleGeometry(size * 0.08, 12),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, fog: false, depthWrite: false })
       );
-      glint.position.set(-fw * 0.28, fh * 0.28, depth * 0.55);
+      glint.position.set(-fw * 0.26, fh * 0.26, depth * 0.56);
       glint.userData.letterHit = false;
       env.add(glint);
 
@@ -691,16 +717,14 @@
           surfaceNormal.normalize();
           if (surfaceNormal.lengthSq() < 0.01) surfaceNormal.copy(dirOut);
 
-          // Peg root embeds into foliage; only the outer shaft sticks out
-          // Top: short outward length; bottom: longer so envelope clears dense leaves
-          const pegOut = 0.05 + (1 - heightRatio) * 0.22;
-          const embed = 0.035; // inner tip goes into the tree/leaves
+          // Peg root embeds; envelope sits clear of leaves (longer outward at lower canopy)
+          const pegOut = 0.12 + (1 - heightRatio) * 0.28;
+          const embed = 0.04;
           const pegLen = pegOut + embed;
-          // Group origin = inner tip of peg (inside surface along -normal)
           const attach = hit.point.clone().addScaledVector(surfaceNormal, -embed);
           if (placed.some((q) => q.distanceTo(hit.point) < MIN_DIST)) continue;
 
-          const size = 0.055 + sp.t * 0.035;
+          const size = 0.05 + sp.t * 0.03;
           const letter = makeLetterFromModel(size, sealColor, pegLen);
           letter.position.copy(attach);
           const outwardFlat = new THREE.Vector3(surfaceNormal.x, 0, surfaceNormal.z).normalize();
@@ -710,6 +734,8 @@
           letter.userData.baseScale = 1;
           letter.userData.isLetter = true;
           letter.userData.msgId = m.id;
+          letter.userData.pegLen = pegLen;
+          letter.userData.hitPoint = hit.point.clone();
           ornamentGroup.add(letter);
           window.__letterById[m.id] = letter;
           placed.push(attach);
@@ -733,18 +759,25 @@ function openView(m){
     function focusLetterById(id){
       const letter = window.__letterById && window.__letterById[id];
       if(!letter || !camera || !controls) return false;
-      const target = letter.position.clone();
+      letter.updateMatrixWorld(true);
+      const worldPos = new THREE.Vector3();
+      letter.getWorldPosition(worldPos);
+      // Envelope sits near outer tip of peg along local +Z
+      const outward = new THREE.Vector3(0, 0, 1).applyQuaternion(letter.quaternion).normalize();
+      const pegLen = letter.userData.pegLen || 0.2;
+      const endTarget = worldPos.clone().addScaledVector(outward, pegLen * 0.85);
+      // Camera stands directly in front of the letter along the same outward axis
+      const endCam = endTarget.clone().addScaledVector(outward, 1.35);
+      endCam.y += 0.12;
+      if (endCam.y < 0.45) endCam.y = 0.45;
       const startCam = camera.position.clone();
       const startTarget = controls.target.clone();
-      // cinematic offset: in front of letter, slightly above
-      const endTarget = target.clone();
-      const endCam = target.clone().add(new THREE.Vector3(0, 0.35, 1.55));
-      // keep within orbit limits roughly
-      if(endCam.y < 0.5) endCam.y = 0.5;
-      const dur = 2200;
+      const dur = 1800;
       const t0 = performance.now();
       const previousMinDistance = controls.minDistance;
-      controls.minDistance = 1.35;
+      const previousMaxDistance = controls.maxDistance;
+      controls.minDistance = 0.9;
+      controls.maxDistance = 12;
       controls.enabled = false;
       function step(now){
         const u = Math.min(1, (now - t0) / dur);
@@ -754,8 +787,12 @@ function openView(m){
         controls.update();
         if(u < 1) requestAnimationFrame(step);
         else {
+          camera.position.copy(endCam);
+          controls.target.copy(endTarget);
+          controls.update();
           controls.enabled = true;
           controls.minDistance = previousMinDistance;
+          controls.maxDistance = previousMaxDistance;
         }
       }
       requestAnimationFrame(step);

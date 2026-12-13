@@ -525,52 +525,91 @@
       const env = new THREE.Group();
       env.position.set(0, -STRING - size * 0.46, PEG);
       const fw = size * 1.28, fh = size * 0.9, depth = Math.max(0.012, size * 0.05);
+      // Ensure valid color even if API returns empty
+      const accent = new THREE.Color(sealColor || '#d4a017');
+      const paperEmissive = new THREE.Color(0xffe0a0);
 
-      const body = new THREE.Mesh(
-        new THREE.BoxGeometry(fw, fh, depth),
-        new THREE.MeshStandardMaterial({
-          color: 0xfff7ea, roughness: 0.42, metalness: 0.05,
-          emissive: 0xffd48a, emissiveIntensity: 0.55
+      // Soft colored aura behind each envelope (independent of scene lights/fog)
+      const aura = new THREE.Mesh(
+        new THREE.CircleGeometry(Math.max(fw, fh) * 0.72, 24),
+        new THREE.MeshBasicMaterial({
+          color: accent,
+          transparent: true,
+          opacity: 0.42,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          fog: false,
+          side: THREE.DoubleSide,
         })
       );
+      aura.position.z = -0.015;
+      aura.userData.letterHit = false;
+      env.add(aura);
+
+      const bodyMat = new THREE.MeshStandardMaterial({
+        color: 0xfff7ea, roughness: 0.4, metalness: 0.04,
+        emissive: paperEmissive, emissiveIntensity: 0.7,
+      });
+      bodyMat.fog = false;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, depth), bodyMat);
       body.userData.letterHit = true;
       env.add(body);
 
-      const face = new THREE.Mesh(
-        new THREE.PlaneGeometry(fw * 0.94, fh * 0.9),
-        new THREE.MeshStandardMaterial({
-          color: 0xfffaf2, roughness: 0.55, metalness: 0.02,
-          emissive: 0xffe6b0, emissiveIntensity: 0.4
-        })
-      );
+      const faceMat = new THREE.MeshStandardMaterial({
+        color: 0xfffaf2, roughness: 0.5, metalness: 0.02,
+        emissive: paperEmissive, emissiveIntensity: 0.55,
+      });
+      faceMat.fog = false;
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(fw * 0.94, fh * 0.9), faceMat);
       face.position.z = depth * 0.52 + 0.001;
       face.userData.letterHit = true;
       env.add(face);
 
-      // Always-bright overlay (not limited by light count)
+      // Bright paper wash — always visible
       const glowFace = new THREE.Mesh(
         new THREE.PlaneGeometry(fw * 0.94, fh * 0.9),
-        new THREE.MeshBasicMaterial({ color: 0xffefc2, transparent: true, opacity: 0.38 })
+        new THREE.MeshBasicMaterial({
+          color: 0xfff1c8, transparent: true, opacity: 0.5, fog: false,
+        })
       );
       glowFace.position.z = depth * 0.53 + 0.001;
       glowFace.userData.letterHit = true;
       env.add(glowFace);
 
-      const stamp = new THREE.Mesh(
-        new THREE.BoxGeometry(size * 0.34, size * 0.26, size * 0.016),
-        new THREE.MeshBasicMaterial({ color: sealColor })
-      );
+      const stampMat = new THREE.MeshBasicMaterial({ color: accent, fog: false });
+      const stamp = new THREE.Mesh(new THREE.BoxGeometry(size * 0.34, size * 0.26, size * 0.016), stampMat);
       stamp.position.set(fw * 0.26, fh * 0.2, depth * 0.58);
       stamp.userData.letterHit = true;
       env.add(stamp);
 
-      const seal = new THREE.Mesh(
-        new THREE.CircleGeometry(size * 0.095, 16),
-        new THREE.MeshBasicMaterial({ color: sealColor, side: THREE.DoubleSide })
+      // Stamp glow ring
+      const stampGlow = new THREE.Mesh(
+        new THREE.CircleGeometry(size * 0.28, 16),
+        new THREE.MeshBasicMaterial({
+          color: accent, transparent: true, opacity: 0.55,
+          blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide,
+        })
       );
+      stampGlow.position.set(fw * 0.26, fh * 0.2, depth * 0.56);
+      stampGlow.userData.letterHit = false;
+      env.add(stampGlow);
+
+      const sealMat = new THREE.MeshBasicMaterial({ color: accent, side: THREE.DoubleSide, fog: false });
+      const seal = new THREE.Mesh(new THREE.CircleGeometry(size * 0.095, 16), sealMat);
       seal.position.set(-fw * 0.16, -fh * 0.1, depth * 0.62);
       seal.userData.letterHit = true;
       env.add(seal);
+
+      const sealGlow = new THREE.Mesh(
+        new THREE.CircleGeometry(size * 0.16, 16),
+        new THREE.MeshBasicMaterial({
+          color: accent, transparent: true, opacity: 0.5,
+          blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide,
+        })
+      );
+      sealGlow.position.set(-fw * 0.16, -fh * 0.1, depth * 0.6);
+      sealGlow.userData.letterHit = false;
+      env.add(sealGlow);
 
       const foldGeo = new THREE.BufferGeometry().setFromPoints([
         new THREE.Vector3(-fw * 0.42, fh * 0.34, depth * 0.55),

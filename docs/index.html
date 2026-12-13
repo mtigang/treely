@@ -185,7 +185,6 @@
         if(moreBtn) moreBtn.style.display = window.__hasMore ? 'inline-flex' : 'none';
         draw3dOrnaments();
       }catch(e){ toast('خطا در دریافت پیام‌ها') }
-    }catch(e){toast('خطا در دریافت پیام‌ها')}
     }
 
     function draw2d(){
@@ -353,77 +352,155 @@
         mouse.x=((ev.clientX-rect.left)/rect.width)*2-1;
         mouse.y=-((ev.clientY-rect.top)/rect.height)*2+1;
         raycaster.setFromCamera(mouse,camera);
-        const targets=ornamentGroup.children.filter(o=>o.isMesh && o.userData.msg);
+        const targets=ornamentGroup.children.filter(o=>o.userData && o.userData.msg);
         return raycaster.intersectObjects(targets, true);
+      }
+      function findLetterRoot(obj){
+        let o=obj;
+        while(o){
+          if(o.userData && o.userData.msg) return o;
+          o=o.parent;
+        }
+        return null;
       }
       let hovered=null;
       canvas.addEventListener('pointermove',(ev)=>{
         const hits=pickOrnament(ev);
-        const obj=hits[0] && (hits[0].object.userData.msg ? hits[0].object : hits[0].object.parent);
+        const obj=hits[0] && findLetterRoot(hits[0].object);
         if(hovered && hovered!==obj){ hovered.scale.setScalar(hovered.userData.baseScale||1); hovered=null; canvas.style.cursor='default'; }
         if(obj && obj.userData.msg){ hovered=obj; obj.scale.setScalar((obj.userData.baseScale||1)*1.22); canvas.style.cursor='pointer'; }
       });
       canvas.addEventListener('pointerdown',(ev)=>{
         const hits=pickOrnament(ev);
-        const obj=hits[0] && (hits[0].object.userData.msg ? hits[0].object : hits[0].object.parent);
+        const obj=hits[0] && findLetterRoot(hits[0].object);
         if(obj && obj.userData.msg) openView(obj.userData.msg);
       });
     }
 
     function ornamentPositionFromId(id){
       const h = hash(String(id));
-      // deterministic cone placement independent of list order
-      const t = ((h % 1000) / 1000); // 0..1
+      const t = ((h % 1000) / 1000);
       const y = 0.55 + t * 2.55;
       const radius = 0.18 + t * 1.05;
       const angle = ((h >>> 8) % 360) * (Math.PI / 180);
       const r = radius * 0.96;
-      return { x: Math.cos(angle) * r, y, z: Math.sin(angle) * r, t };
-    };
+      // slight hang tilt from id (deterministic "random")
+      const tiltZ = (((h >>> 16) % 21) - 10) * 0.02; // -0.2 .. 0.2 rad
+      const tiltX = (((h >>> 12) % 15) - 7) * 0.012;
+      return { x: Math.cos(angle) * r, y, z: Math.sin(angle) * r, t, tiltZ, tiltX };
+    }
+
+    function makeEnvelope(size, sealColor, detailed){
+      const group = new THREE.Group();
+      // paper body
+      const paper = new THREE.Mesh(
+        new THREE.PlaneGeometry(size * 1.35, size * 1.0),
+        new THREE.MeshStandardMaterial({
+          color: '#f4efe4',
+          emissive: '#d9cbb0',
+          emissiveIntensity: 0.18,
+          roughness: 0.85,
+          metalness: 0.05,
+          side: THREE.DoubleSide,
+        })
+      );
+      group.add(paper);
+
+      if (detailed) {
+        // flap triangle (V fold hint)
+        const flapShape = new THREE.Shape();
+        const w = size * 1.35, h = size * 1.0;
+        flapShape.moveTo(-w/2, h/2);
+        flapShape.lineTo(0, h/2 - size * 0.42);
+        flapShape.lineTo(w/2, h/2);
+        flapShape.lineTo(-w/2, h/2);
+        const flap = new THREE.Mesh(
+          new THREE.ShapeGeometry(flapShape),
+          new THREE.MeshStandardMaterial({
+            color: '#ebe3d4',
+            emissive: '#cfc3a8',
+            emissiveIntensity: 0.12,
+            roughness: 0.8,
+            side: THREE.DoubleSide,
+          })
+        );
+        flap.position.z = 0.002;
+        group.add(flap);
+
+        // diagonal fold lines (simple geometry edges via thin planes)
+        const lineMat = new THREE.LineBasicMaterial({ color: 0xb7a990, transparent: true, opacity: 0.55 });
+        const foldPts = [
+          new THREE.Vector3(-w/2, h/2, 0.003),
+          new THREE.Vector3(0, h/2 - size * 0.42, 0.003),
+          new THREE.Vector3(w/2, h/2, 0.003),
+        ];
+        const foldGeom = new THREE.BufferGeometry().setFromPoints(foldPts);
+        group.add(new THREE.Line(foldGeom, lineMat));
+      }
+
+      // wax seal (carries message color identity)
+      const sealR = detailed ? size * 0.18 : size * 0.16;
+      const seal = new THREE.Mesh(
+        new THREE.CircleGeometry(sealR, detailed ? 16 : 10),
+        new THREE.MeshStandardMaterial({
+          color: sealColor,
+          emissive: sealColor,
+          emissiveIntensity: 0.7,
+          metalness: 0.35,
+          roughness: 0.35,
+          side: THREE.DoubleSide,
+        })
+      );
+      seal.position.set(0, detailed ? -size * 0.05 : 0, 0.004);
+      group.add(seal);
+
+      if (detailed) {
+        // tiny highlight on seal
+        const hl = new THREE.Mesh(
+          new THREE.CircleGeometry(sealR * 0.28, 8),
+          new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 })
+        );
+        hl.position.set(-sealR * 0.25, sealR * 0.25, 0.005);
+        group.add(hl);
+      }
+
+      return group;
     }
 
     function draw3dOrnaments(){
       if(!ornamentGroup) return;
       while(ornamentGroup.children.length) ornamentGroup.remove(ornamentGroup.children[0]);
       const list = messages;
-      list.forEach((m,i)=>{
+      list.forEach((m)=>{
         const p = ornamentPositionFromId(m.id);
-        const color = m.ornament_color || COLORS[hash(m.id) % COLORS.length];
-        const size = 0.045 + p.t * 0.045; // smaller near tip
-        const mat = new THREE.MeshStandardMaterial({
-          color,
-          emissive: color,
-          emissiveIntensity: 0.85,
-          metalness: 0.55,
-          roughness: 0.28,
-        });
-        const ball = new THREE.Mesh(new THREE.SphereGeometry(size, 20, 20), mat);
-        ball.position.set(p.x, p.y, p.z);
-        ball.userData.msg = m;
-        ball.userData.baseScale = 1;
+        const sealColor = m.ornament_color || COLORS[hash(m.id) % COLORS.length];
+        const size = 0.055 + p.t * 0.055; // smaller near tip
+        const detailed = p.t > 0.28; // far/top: simpler silhouette
 
-        // highlight speck (small white sphere)
-        const hl = new THREE.Mesh(
-          new THREE.SphereGeometry(size * 0.22, 10, 10),
-          new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75 })
-        );
-        hl.position.set(-size * 0.35, size * 0.35, size * 0.35);
-        ball.add(hl);
+        const letter = makeEnvelope(size, sealColor, detailed);
+        letter.position.set(p.x, p.y, p.z);
+        letter.rotation.z = p.tiltZ;
+        letter.rotation.x = p.tiltX;
+        // face roughly outward from trunk
+        letter.lookAt(p.x * 2.2, p.y, p.z * 2.2);
+        letter.rotation.z += p.tiltZ;
+        letter.userData.msg = m;
+        letter.userData.baseScale = 1;
 
-        // string to branch (toward trunk axis)
-        const top = new THREE.Vector3(p.x * 0.72, p.y + size + 0.08, p.z * 0.72);
-        const bot = new THREE.Vector3(p.x, p.y + size * 0.9, p.z);
+        // hang string
+        const top = new THREE.Vector3(p.x * 0.78, p.y + size * 0.75 + 0.06, p.z * 0.78);
+        const bot = new THREE.Vector3(p.x, p.y + size * 0.52, p.z);
         const geom = new THREE.BufferGeometry().setFromPoints([top, bot]);
-        const line = new THREE.Line(geom, new THREE.LineBasicMaterial({ color: 0xcfd8e6, transparent: true, opacity: 0.7 }));
+        const line = new THREE.Line(geom, new THREE.LineBasicMaterial({ color: 0xcfd8e6, transparent: true, opacity: 0.75 }));
+
         ornamentGroup.add(line);
-        ornamentGroup.add(ball);
-        // subtle point glow so messages read better
-        const glow = new THREE.PointLight(color, 0.35, 0.85);
-        glow.position.copy(ball.position);
+        ornamentGroup.add(letter);
+
+        const glow = new THREE.PointLight(sealColor, detailed ? 0.4 : 0.28, detailed ? 0.95 : 0.7);
+        glow.position.set(p.x, p.y, p.z);
         ornamentGroup.add(glow);
       });
     }
-
 
     function openView(m){
       document.getElementById('viewTitle').textContent='پیام از '+m.sender_name;
@@ -436,7 +513,8 @@
     document.getElementById('btnAdd').onclick=()=>document.getElementById('addModal').classList.add('open');
     document.getElementById('btnCancel').onclick=()=>document.getElementById('addModal').classList.remove('open');
     document.getElementById('btnCloseView').onclick=()=>document.getElementById('viewModal').classList.remove('open');
-    document.getElementById('btnReload').onclick=load;
+    document.getElementById('btnReload').onclick=()=>load(true);
+    const moreBtn2=document.getElementById('btnMore'); if(moreBtn2) moreBtn2.onclick=()=>load(false);
     document.getElementById('btnMusic').onclick=()=>{ musicOn=!musicOn; if(musicOn) startMusic(); else stopMusic(); };
     const sideAdd=document.getElementById('btnAddSide');
     if(sideAdd) sideAdd.onclick=()=>document.getElementById('addModal').classList.add('open');

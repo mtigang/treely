@@ -281,6 +281,8 @@
       ornamentGroup=new THREE.Group(); scene.add(ornamentGroup);
 
       const loader=new GLTFLoader();
+      window.__letterTemplate=null;
+      loader.load('./models/letter.glb',(g)=>{window.__letterTemplate=g.scene; try{draw3dOrnaments()}catch(e){}}, undefined, ()=>{});
       loader.load('./models/tree.glb', (gltf)=>{
         const root=gltf.scene;
         // normalize size
@@ -390,113 +392,74 @@
       return { x: Math.cos(angle) * r, y, z: Math.sin(angle) * r, t, tiltZ, tiltX };
     }
 
-    function makeEnvelope(size, sealColor, detailed){
+    function makeLetterFromModel(size, sealColor, detailed){
       const group = new THREE.Group();
-      // paper body
-      const paper = new THREE.Mesh(
-        new THREE.PlaneGeometry(size * 1.35, size * 1.0),
-        new THREE.MeshStandardMaterial({
-          color: '#f4efe4',
-          emissive: '#d9cbb0',
-          emissiveIntensity: 0.18,
-          roughness: 0.85,
-          metalness: 0.05,
-          side: THREE.DoubleSide,
-        })
-      );
-      group.add(paper);
-
-      if (detailed) {
-        // flap triangle (V fold hint)
-        const flapShape = new THREE.Shape();
-        const w = size * 1.35, h = size * 1.0;
-        flapShape.moveTo(-w/2, h/2);
-        flapShape.lineTo(0, h/2 - size * 0.42);
-        flapShape.lineTo(w/2, h/2);
-        flapShape.lineTo(-w/2, h/2);
-        const flap = new THREE.Mesh(
-          new THREE.ShapeGeometry(flapShape),
-          new THREE.MeshStandardMaterial({
-            color: '#ebe3d4',
-            emissive: '#cfc3a8',
-            emissiveIntensity: 0.12,
-            roughness: 0.8,
-            side: THREE.DoubleSide,
-          })
+      if (window.__letterTemplate) {
+        const model = window.__letterTemplate.clone(true);
+        const box = new THREE.Box3().setFromObject(model);
+        const dim = box.getSize(new THREE.Vector3());
+        const maxDim = Math.max(dim.x, dim.y, dim.z) || 1;
+        const s = (size * 2.2) / maxDim;
+        model.scale.setScalar(s);
+        const center = box.getCenter(new THREE.Vector3());
+        model.position.sub(center.multiplyScalar(s));
+        model.traverse((o)=>{
+          if (o.isMesh && o.material) {
+            const mats = Array.isArray(o.material) ? o.material : [o.material];
+            mats.forEach((mat)=>{ mat.roughness = 0.82; mat.metalness = 0.05; });
+          }
+        });
+        group.add(model);
+      } else {
+        const paper = new THREE.Mesh(
+          new THREE.PlaneGeometry(size * 1.35, size),
+          new THREE.MeshStandardMaterial({ color:'#f4efe4', side: THREE.DoubleSide, roughness:0.85 })
         );
-        flap.position.z = 0.002;
-        group.add(flap);
-
-        // diagonal fold lines (simple geometry edges via thin planes)
-        const lineMat = new THREE.LineBasicMaterial({ color: 0xb7a990, transparent: true, opacity: 0.55 });
-        const foldPts = [
-          new THREE.Vector3(-w/2, h/2, 0.003),
-          new THREE.Vector3(0, h/2 - size * 0.42, 0.003),
-          new THREE.Vector3(w/2, h/2, 0.003),
-        ];
-        const foldGeom = new THREE.BufferGeometry().setFromPoints(foldPts);
-        group.add(new THREE.Line(foldGeom, lineMat));
+        group.add(paper);
       }
-
-      // wax seal (carries message color identity)
-      const sealR = detailed ? size * 0.18 : size * 0.16;
+      const sealR = detailed ? size * 0.2 : size * 0.16;
       const seal = new THREE.Mesh(
-        new THREE.CircleGeometry(sealR, detailed ? 16 : 10),
+        new THREE.CircleGeometry(sealR, detailed ? 18 : 10),
         new THREE.MeshStandardMaterial({
-          color: sealColor,
-          emissive: sealColor,
-          emissiveIntensity: 0.7,
-          metalness: 0.35,
-          roughness: 0.35,
-          side: THREE.DoubleSide,
+          color: sealColor, emissive: sealColor, emissiveIntensity: 0.75,
+          metalness: 0.4, roughness: 0.3, side: THREE.DoubleSide,
         })
       );
-      seal.position.set(0, detailed ? -size * 0.05 : 0, 0.004);
+      seal.position.set(0, 0, size * 0.35);
       group.add(seal);
-
       if (detailed) {
-        // tiny highlight on seal
         const hl = new THREE.Mesh(
           new THREE.CircleGeometry(sealR * 0.28, 8),
           new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 })
         );
-        hl.position.set(-sealR * 0.25, sealR * 0.25, 0.005);
+        hl.position.set(-sealR * 0.25, sealR * 0.25, size * 0.36);
         group.add(hl);
       }
-
       return group;
     }
 
     function draw3dOrnaments(){
       if(!ornamentGroup) return;
       while(ornamentGroup.children.length) ornamentGroup.remove(ornamentGroup.children[0]);
-      const list = messages;
-      list.forEach((m)=>{
+      messages.forEach((m)=>{
         const p = ornamentPositionFromId(m.id);
         const sealColor = m.ornament_color || COLORS[hash(m.id) % COLORS.length];
-        const size = 0.055 + p.t * 0.055; // smaller near tip
-        const detailed = p.t > 0.28; // far/top: simpler silhouette
-
-        const letter = makeEnvelope(size, sealColor, detailed);
+        const size = 0.055 + p.t * 0.055;
+        const detailed = p.t > 0.28;
+        const letter = makeLetterFromModel(size, sealColor, detailed);
         letter.position.set(p.x, p.y, p.z);
-        letter.rotation.z = p.tiltZ;
-        letter.rotation.x = p.tiltX;
-        // face roughly outward from trunk
         letter.lookAt(p.x * 2.2, p.y, p.z * 2.2);
         letter.rotation.z += p.tiltZ;
+        letter.rotation.x += p.tiltX;
         letter.userData.msg = m;
         letter.userData.baseScale = 1;
-
-        // hang string
-        const top = new THREE.Vector3(p.x * 0.78, p.y + size * 0.75 + 0.06, p.z * 0.78);
-        const bot = new THREE.Vector3(p.x, p.y + size * 0.52, p.z);
+        const top = new THREE.Vector3(p.x * 0.78, p.y + size * 0.85, p.z * 0.78);
+        const bot = new THREE.Vector3(p.x, p.y + size * 0.45, p.z);
         const geom = new THREE.BufferGeometry().setFromPoints([top, bot]);
         const line = new THREE.Line(geom, new THREE.LineBasicMaterial({ color: 0xcfd8e6, transparent: true, opacity: 0.75 }));
-
         ornamentGroup.add(line);
         ornamentGroup.add(letter);
-
-        const glow = new THREE.PointLight(sealColor, detailed ? 0.4 : 0.28, detailed ? 0.95 : 0.7);
+        const glow = new THREE.PointLight(sealColor, detailed ? 0.42 : 0.28, detailed ? 1.0 : 0.7);
         glow.position.set(p.x, p.y, p.z);
         ornamentGroup.add(glow);
       });

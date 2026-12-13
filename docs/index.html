@@ -229,8 +229,10 @@
         }
         window.__nextCursor=d.next_cursor||null;
         window.__hasMore=!!d.has_more;
-        document.getElementById('total').textContent=d.total||messages.length;
-        document.getElementById('visible').textContent=messages.length;
+        const totalEl=document.getElementById('total');
+        const visibleEl=document.getElementById('visible');
+        if(totalEl) totalEl.textContent=d.total||messages.length;
+        if(visibleEl) visibleEl.textContent=messages.length;
         const moreBtn=document.getElementById('btnMore');
         if(moreBtn) moreBtn.style.display = window.__hasMore ? 'inline-flex' : 'none';
         draw3dOrnaments();

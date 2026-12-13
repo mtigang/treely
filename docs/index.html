@@ -23,10 +23,21 @@
     .stat span{color:var(--muted);font-size:.85rem}
     .desc{color:var(--muted);line-height:1.8}
     button{font:inherit;cursor:pointer;border-radius:12px;border:1px solid var(--border);background:rgba(10,20,36,.75);color:var(--text);padding:10px 12px}
-    .primary{background:linear-gradient(135deg,#c99612,#e0b33a);color:#1a1200;border:none;font-weight:600}
+    .primary{
+      background:linear-gradient(145deg,#8b1e1e 0%,#c0392b 40%,#e74c3c 70%,#c99612 100%);
+      color:#fff8e7;border:1px solid rgba(255,220,140,.45);font-weight:700;
+      box-shadow:0 6px 18px rgba(192,57,43,.35), inset 0 1px 0 rgba(255,255,255,.25);
+      letter-spacing:.02em;
+    }
+    .primary:hover{filter:brightness(1.08)}
     .toolbar{position:absolute;inset-inline-start:12px;bottom:12px;display:flex;gap:8px;z-index:5}
-    #c3d,#c2d{width:100%;height:100%;min-height:62vh;display:block}
+    #c3d,#c2d{width:100%;height:100%;min-height:72vh;display:block}
     #c2d{display:none}
+    .stage-actions{position:absolute;inset-inline-end:14px;top:14px;z-index:6}
+    .stage-actions .primary{padding:12px 18px;font-size:1rem;border-radius:14px}
+    header .brand span{display:none}
+    .main{grid-template-columns:1fr !important}
+    .side{display:none !important}
     .modal-bg{position:fixed;inset:0;background:rgba(2,8,18,.62);display:none;place-items:center;padding:16px;z-index:50}
     .modal-bg.open{display:grid}
     .modal{width:min(460px,100%);padding:18px}
@@ -51,12 +62,10 @@
 <body>
   <div class="app">
     <header class="glass">
-      <div class="brand"><strong>TREELY</strong><span>امیر — درخت زمستانی من</span></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button id="btnMusic">🎵 موسیقی: خاموش</button>
-        <button id="btnShare">اشتراک</button>
-        <button id="btnFull">تمام‌صفحه</button>
-        <button class="primary" id="btnAdd">پیام بگذار</button>
+      <div class="brand"><strong>TREELY</strong></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <button id="btnMusic">🎵 موسیقی</button>
+        <button class="primary" id="btnAdd">🎄 پیام بگذار</button>
       </div>
     </header>
     <div class="main">
@@ -70,8 +79,8 @@
       </aside>
       <section class="stage glass">
         <canvas id="c3d"></canvas>
-        
-        <div class="toolbar"><button id="btnReload">بازنشانی</button><button id="btnMore" style="display:none">پیام‌های بیشتر</button></div>
+        <div class="stage-actions"><button class="primary" id="btnAddStage">🎄 پیام بگذار</button></div>
+        <div class="toolbar"><button id="btnMore" style="display:none">پیام‌های بیشتر</button></div>
       </section>
     </div>
   <p style="text-align:center;color:var(--muted);font-size:.8rem;margin:4px 0 10px">مدل سه‌بعدی درخت: vinish.dev (CC BY 4.0)</p>
@@ -115,28 +124,61 @@
     const COLORS = ['#c0392b', '#d4a017', '#2e86de'];
     
     let musicOn = false;
+    let audioCtx = null, musicTimer = null;
     const musicAudio = new Audio('./music.mp3');
     musicAudio.preload = 'auto';
     musicAudio.loop = true;
-    musicAudio.volume = 0.55;
-
+    musicAudio.volume = 0.5;
+    function playChimeNote(freq, t, dur, type){
+      if(!audioCtx) return;
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = type || 'triangle';
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.12, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(t); o.stop(t + dur + 0.02);
+    }
+    function startChimeLoop(){
+      if(!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+      const now = audioCtx.currentTime;
+      // simple festive pattern (original chimes — not a copyrighted song)
+      const pattern = [523.25,659.25,783.99,1046.5,783.99,659.25,523.25,392.00];
+      pattern.forEach((f,i)=>playChimeNote(f, now + i*0.38, 0.55, i%2? 'sine':'triangle'));
+      playChimeNote(1046.5, now + 3.2, 0.8, 'sine');
+      musicTimer = setTimeout(startChimeLoop, 4200);
+    }
     async function startMusic(){
       try{
-        if(musicAudio.currentTime < 18) musicAudio.currentTime = 18;
-        await musicAudio.play();
+        let usedFile = false;
+        try {
+          if (musicAudio.readyState >= 2 || true) {
+            await musicAudio.play();
+            usedFile = !musicAudio.paused;
+          }
+        } catch(e) { usedFile = false; }
+        if(!usedFile){
+          musicAudio.pause();
+          startChimeLoop();
+        }
         musicOn = true;
-        document.getElementById('btnMusic').textContent='🎵 موسیقی: روشن';
+        document.getElementById('btnMusic').textContent = '🎵 روشن';
       }catch(e){
         musicOn = false;
-        document.getElementById('btnMusic').textContent='🎵 موسیقی: خاموش';
-        toast('فایل موسیقی پیدا نشد یا پخش نشد');
+        document.getElementById('btnMusic').textContent = '🎵 خاموش';
+        toast('پخش موسیقی ممکن نشد');
       }
     }
     function stopMusic(){
-      musicAudio.pause();
-      const b=document.getElementById('btnMusic');
-      if(b) b.textContent='🎵 موسیقی: خاموش';
+      try{ musicAudio.pause(); }catch(e){}
+      if(musicTimer){ clearTimeout(musicTimer); musicTimer=null; }
+      if(audioCtx){ try{ audioCtx.close(); }catch(e){} audioCtx=null; }
+      musicOn = false;
+      document.getElementById('btnMusic').textContent = '🎵 خاموش';
     }
+
 
     let messages = [];
     let mode = '3d';
@@ -375,14 +417,6 @@
         camera.aspect=w2/h2; camera.updateProjectionMatrix(); renderer.setSize(w2,h2,false);
       });
       const raycaster=new THREE.Raycaster(); const mouse=new THREE.Vector2();
-      function pickOrnament(ev){
-        const rect=canvas.getBoundingClientRect();
-        mouse.x=((ev.clientX-rect.left)/rect.width)*2-1;
-        mouse.y=-((ev.clientY-rect.top)/rect.height)*2+1;
-        raycaster.setFromCamera(mouse,camera);
-        const targets=ornamentGroup.children.filter(o=>o.userData && o.userData.msg);
-        return raycaster.intersectObjects(targets, true);
-      }
       function findLetterRoot(obj){
         let o=obj;
         while(o){
@@ -391,92 +425,109 @@
         }
         return null;
       }
+      function pickVisibleLetter(ev){
+        const rect=canvas.getBoundingClientRect();
+        mouse.x=((ev.clientX-rect.left)/rect.width)*2-1;
+        mouse.y=-((ev.clientY-rect.top)/rect.height)*2+1;
+        raycaster.setFromCamera(mouse,camera);
+        // Include tree so trunk/foliage occlude letters behind them
+        const treeRoot = window.__treeRoot;
+        const letterRoots = ornamentGroup.children.filter(o=>o.userData && o.userData.msg);
+        const sceneTargets = [];
+        if(treeRoot) sceneTargets.push(treeRoot);
+        letterRoots.forEach(l=>sceneTargets.push(l));
+        const hits = raycaster.intersectObjects(sceneTargets, true);
+        if(!hits.length) return null;
+        // First hit must belong to a letter — not the tree mesh
+        return findLetterRoot(hits[0].object);
+      }
       let hovered=null;
       canvas.addEventListener('pointermove',(ev)=>{
-        const hits=pickOrnament(ev);
-        const obj=hits[0] && findLetterRoot(hits[0].object);
+        const obj=pickVisibleLetter(ev);
         if(hovered && hovered!==obj){ hovered.scale.setScalar(hovered.userData.baseScale||1); hovered=null; canvas.style.cursor='default'; }
-        if(obj && obj.userData.msg){ hovered=obj; obj.scale.setScalar((obj.userData.baseScale||1)*1.22); canvas.style.cursor='pointer'; }
+        if(obj && obj.userData.msg){ hovered=obj; obj.scale.setScalar((obj.userData.baseScale||1)*1.15); canvas.style.cursor='pointer'; }
       });
       canvas.addEventListener('pointerdown',(ev)=>{
-        const hits=pickOrnament(ev);
-        const obj=hits[0] && findLetterRoot(hits[0].object);
+        const obj=pickVisibleLetter(ev);
         if(obj && obj.userData.msg) openView(obj.userData.msg);
       });
     }
 
     function ornamentPositionFromId(id){
       const h = hash(String(id));
-      // Bias higher on the canopy so letters sit on foliage, not floating near base
-      const t = ((h % 1000) / 1000);
-      const y = 1.25 + t * 1.95;
-      const radius = 0.10 + t * 0.48;
-      const angle = ((h >>> 8) % 360) * (Math.PI / 180);
-      const r = radius * 0.9;
-      return { x: Math.cos(angle) * r, y, z: Math.sin(angle) * r, t };
+      // Height along canopy (avoid very top tip and base trunk)
+      const t = 0.18 + ((h % 1000) / 1000) * 0.72;
+      const y = 0.95 + t * 2.05;
+      // Never near trunk center: minimum radial distance grows with height
+      const minR = 0.42 + (1 - t) * 0.15;
+      const maxR = 0.55 + t * 0.95;
+      const r = minR + ((h >>> 10) % 1000) / 1000 * (maxR - minR);
+      // Prefer front hemisphere so letters face camera (+Z), slight left/right spread
+      const ang = (-0.95 + ((h >>> 3) % 1000) / 1000 * 1.9); // ~ -54° .. +54° around +Z
+      return {
+        x: Math.sin(ang) * r,
+        y,
+        z: Math.cos(ang) * r,
+        t,
+        ang,
+        r
+      };
     }
 
     function makeLetterFromModel(size, sealColor, detailed){
       const group = new THREE.Group();
-      if (window.__letterTemplate) {
-        const model = window.__letterTemplate.clone(true);
-        const box = new THREE.Box3().setFromObject(model);
-        const dim = box.getSize(new THREE.Vector3());
-        const maxDim = Math.max(dim.x, dim.y, dim.z) || 1;
-        const s = (size * 3.0) / maxDim;
-        model.scale.setScalar(s);
-        const center = box.getCenter(new THREE.Vector3());
-        model.position.sub(center.multiplyScalar(s));
-        model.traverse((o)=>{
-          if (o.isMesh && o.material) {
-            const mats = Array.isArray(o.material) ? o.material : [o.material];
-            mats.forEach((mat)=>{mat.roughness=.48;mat.metalness=.08;if('emissive' in mat){mat.emissive=new THREE.Color(0x263344);mat.emissiveIntensity=.12}});
-          }
-        });
-        group.add(model);
-      } else {
-        const paper = new THREE.Mesh(
-          new THREE.PlaneGeometry(size * 1.35, size),
-          new THREE.MeshStandardMaterial({ color:'#f4efe4', side: THREE.DoubleSide, roughness:0.85 })
-        );
-        group.add(paper);
-      }
-      // A guaranteed front-facing paper face: this keeps the envelope and postage stamp visible even if the source GLB uses a different local front axis.
-      const fw=size*1.55, fh=size*1.08, cr=size*0.075;
-      const faceShape=new THREE.Shape();
-      faceShape.moveTo(-fw/2+cr,-fh/2); faceShape.lineTo(fw/2-cr,-fh/2);
-      faceShape.quadraticCurveTo(fw/2,-fh/2,fw/2,-fh/2+cr);
-      faceShape.lineTo(fw/2,fh/2-cr); faceShape.quadraticCurveTo(fw/2,fh/2,fw/2-cr,fh/2);
-      faceShape.lineTo(-fw/2+cr,fh/2); faceShape.quadraticCurveTo(-fw/2,fh/2,-fw/2,fh/2-cr);
-      faceShape.lineTo(-fw/2,-fh/2+cr); faceShape.quadraticCurveTo(-fw/2,-fh/2,-fw/2+cr,-fh/2);
-      const face=new THREE.Mesh(new THREE.ShapeGeometry(faceShape),new THREE.MeshStandardMaterial({color:0xfff8e9,roughness:.62,metalness:.02,side:THREE.DoubleSide,emissive:0x33291a,emissiveIntensity:.08}));
-      face.position.z=size*.48; group.add(face);
-      const stamp=new THREE.Mesh(new THREE.BoxGeometry(size*.42,size*.34,size*.025),new THREE.MeshStandardMaterial({color:sealColor,emissive:sealColor,emissiveIntensity:.75,roughness:.3,metalness:.22}));
-      stamp.position.set(fw*.29,fh*.23,size*.5); group.add(stamp);
-      const stampMark=new THREE.Mesh(new THREE.CircleGeometry(size*.095,20),new THREE.MeshBasicMaterial({color:0xfff2d2,transparent:true,opacity:.9}));
-      stampMark.position.set(fw*.29,fh*.23,size*.516); group.add(stampMark);
-      const foldGeo=new THREE.BufferGeometry().setFromPoints([
-        new THREE.Vector3(-fw*.47,fh*.39,size*.495),new THREE.Vector3(0,-fh*.12,size*.495),new THREE.Vector3(fw*.47,fh*.39,size*.495)
+      // Hang string
+      const stringLen = size * 0.85;
+      const stringGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(0, size * 0.55 + stringLen, 0),
+        new THREE.Vector3(0, size * 0.52, 0)
       ]);
-      const fold=new THREE.Line(foldGeo,new THREE.LineBasicMaterial({color:0xc9ad7d,transparent:true,opacity:.85})); group.add(fold);
-      const sealR = detailed ? size * 0.13 : size * 0.11;
-      const seal = new THREE.Mesh(
-        new THREE.CircleGeometry(sealR, detailed ? 18 : 10),
-        new THREE.MeshStandardMaterial({
-          color: sealColor, emissive: sealColor, emissiveIntensity: 1.25,
-          metalness: 0.5, roughness: 0.22, side: THREE.DoubleSide,
-        })
+      group.add(new THREE.Line(stringGeo, new THREE.LineBasicMaterial({ color: 0xcfd8e6, transparent: true, opacity: 0.85 })));
+      // Tiny hook ring
+      group.add(new THREE.Mesh(
+        new THREE.TorusGeometry(size * 0.06, size * 0.012, 6, 12),
+        new THREE.MeshStandardMaterial({ color: 0xd4a017, metalness: 0.7, roughness: 0.25 })
+      ));
+      group.children[group.children.length-1].position.y = size * 0.55 + stringLen;
+
+      // Envelope body (front clear)
+      const fw = size * 1.35, fh = size * 0.95, depth = Math.max(0.012, size * 0.06);
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(fw, fh, depth),
+        new THREE.MeshStandardMaterial({ color: 0xfff6e8, roughness: 0.55, metalness: 0.04, emissive: 0x2a2214, emissiveIntensity: 0.06 })
       );
-      seal.position.set(-fw*0.22, -fh*0.18, size * 0.535);
+      body.position.y = 0;
+      group.add(body);
+      // Front face paper
+      const face = new THREE.Mesh(
+        new THREE.PlaneGeometry(fw * 0.96, fh * 0.92),
+        new THREE.MeshStandardMaterial({ color: 0xfffaf0, roughness: 0.7, metalness: 0.02, side: THREE.FrontSide })
+      );
+      face.position.z = depth * 0.52 + 0.001;
+      group.add(face);
+      // Flap triangle line
+      const foldGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(-fw * 0.45, fh * 0.38, depth * 0.55),
+        new THREE.Vector3(0, -fh * 0.05, depth * 0.55),
+        new THREE.Vector3(fw * 0.45, fh * 0.38, depth * 0.55)
+      ]);
+      group.add(new THREE.Line(foldGeo, new THREE.LineBasicMaterial({ color: 0xc9ad7d, transparent: true, opacity: 0.9 })));
+      // Postage stamp
+      const stamp = new THREE.Mesh(
+        new THREE.BoxGeometry(size * 0.36, size * 0.28, size * 0.02),
+        new THREE.MeshStandardMaterial({ color: sealColor, emissive: sealColor, emissiveIntensity: 0.55, roughness: 0.35, metalness: 0.15 })
+      );
+      stamp.position.set(fw * 0.28, fh * 0.22, depth * 0.6);
+      group.add(stamp);
+      // Wax seal
+      const seal = new THREE.Mesh(
+        new THREE.CircleGeometry(size * 0.11, 16),
+        new THREE.MeshStandardMaterial({ color: sealColor, emissive: sealColor, emissiveIntensity: 0.9, metalness: 0.45, roughness: 0.25, side: THREE.DoubleSide })
+      );
+      seal.position.set(-fw * 0.18, -fh * 0.12, depth * 0.62);
       group.add(seal);
-      if (detailed) {
-        const hl = new THREE.Mesh(
-          new THREE.CircleGeometry(sealR * 0.28, 8),
-          new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 })
-        );
-        hl.position.set(-fw*0.22-sealR * 0.25, -fh*0.18+sealR * 0.25, size * 0.545);
-        group.add(hl);
-      }
+      // Anchor point (top of string) for hanging offset
+      group.userData.hangOffset = size * 0.55 + stringLen;
       return group;
     }
 
@@ -491,49 +542,64 @@
       const treeSize = treeBox.getSize(new THREE.Vector3());
       const raycaster = new THREE.Raycaster();
       const normalMatrix = new THREE.Matrix3();
-      const outward = new THREE.Vector3();
-      const inward = new THREE.Vector3();
-      const origin = new THREE.Vector3();
+
       messages.forEach((m)=>{
         const p = ornamentPositionFromId(m.id);
         const sealColor = m.ornament_color || COLORS[hash(m.id) % COLORS.length];
-        const size = 0.075 + p.t * 0.055;
-        const detailed = p.t > 0.28;
+        const size = 0.07 + p.t * 0.045;
+        const detailed = p.t > 0.25;
 
-        // Cast inward from outside the tree so every letter sits on the real model surface.
-        // Keep every letter on the tree's front (+Z) side, with a natural spread across X.
-        outward.set(0, 0, 1);
-        const y = THREE.MathUtils.clamp(p.y, treeBox.min.y + 0.12, treeBox.max.y - 0.12);
-        const heightRatio = (y - treeBox.min.y) / Math.max(treeSize.y, 0.001);
-        const spread = treeSize.x * 0.42 * (1 - heightRatio * 0.82);
-        const x = treeCenter.x + (((hash(String(m.id)) % 1000) / 999) * 2 - 1) * spread;
-        const reach = Math.max(treeSize.x, treeSize.z) * 1.15 + 0.35;
-        origin.set(x, y, treeBox.max.z + reach);
-        inward.set(0, 0, -1);
+        // Target point outside canopy, then ray inward toward trunk axis
+        const y = THREE.MathUtils.clamp(p.y, treeBox.min.y + treeSize.y * 0.22, treeBox.max.y - treeSize.y * 0.08);
+        const dirOut = new THREE.Vector3(p.x, 0, p.z).normalize();
+        if (dirOut.lengthSq() < 0.01) dirOut.set(0, 0, 1);
+        const reach = Math.max(treeSize.x, treeSize.z) * 0.9 + 0.5;
+        const origin = new THREE.Vector3(
+          treeCenter.x + dirOut.x * reach,
+          y,
+          treeCenter.z + dirOut.z * reach
+        );
+        const inward = dirOut.clone().multiplyScalar(-1);
         raycaster.set(origin, inward);
         const hits = raycaster.intersectObject(treeRoot, true);
-        if(!hits.length) return;
+        if (!hits.length) return;
 
+        // Prefer outer surface: first hit from outside is the outer foliage
         const hit = hits[0];
+        // Reject hits too close to trunk axis (middle of tree)
+        const radial = Math.hypot(hit.point.x - treeCenter.x, hit.point.z - treeCenter.z);
+        const heightRatio = (hit.point.y - treeBox.min.y) / Math.max(treeSize.y, 0.001);
+        const minRadial = 0.22 + (1 - heightRatio) * 0.12;
+        if (radial < minRadial) return;
+
         const surfaceNormal = hit.face
           ? hit.face.normal.clone().applyNormalMatrix(normalMatrix.getNormalMatrix(hit.object.matrixWorld)).normalize()
-          : outward.clone();
+          : dirOut.clone();
+        // Force normal to point roughly outward so we hang outside
+        if (surfaceNormal.dot(dirOut) < 0) surfaceNormal.negate();
+
         const letter = makeLetterFromModel(size, sealColor, detailed);
-        letter.position.copy(hit.point).addScaledVector(surfaceNormal, 0.018);
-        // Front-facing envelope: camera is aligned to +Z so the stamp side faces the viewer.
+        const hang = letter.userData.hangOffset || size * 1.2;
+        // Attach: hang point on surface, letter body hangs below/outward
+        const attach = hit.point.clone().addScaledVector(surfaceNormal, 0.03);
+        letter.position.copy(attach);
+        letter.position.y -= hang * 0.15; // slight drop so string reads as hanging
+        // Face camera (+Z) while keeping upright
         letter.rotation.set(0, 0, 0);
         letter.userData.msg = m;
         letter.userData.baseScale = 1;
-        letter.userData.surfaceNormal = surfaceNormal.clone();
+        letter.userData.isLetter = true;
         ornamentGroup.add(letter);
 
-        const glow = new THREE.PointLight(sealColor, detailed ? 0.75 : 0.55, detailed ? 1.25 : 1.0);
+        // Soft glow only (not clickable)
+        const glow = new THREE.PointLight(sealColor, 0.35, 0.9);
         glow.position.copy(letter.position);
+        glow.userData.isLetter = false;
         ornamentGroup.add(glow);
       });
     }
 
-    function openView(m){
+function openView(m){
       document.getElementById('viewTitle').textContent='پیام از '+m.sender_name;
       document.getElementById('viewBody').textContent=m.message;
       const d=new Date(m.created_at);
@@ -541,19 +607,14 @@
       document.getElementById('viewModal').classList.add('open');
     }
 
-    document.getElementById('btnAdd').onclick=()=>document.getElementById('addModal').classList.add('open');
+    const openAdd=()=>document.getElementById('addModal').classList.add('open');
+    document.getElementById('btnAdd').onclick=openAdd;
+    const stageAdd=document.getElementById('btnAddStage'); if(stageAdd) stageAdd.onclick=openAdd;
     document.getElementById('btnCancel').onclick=()=>document.getElementById('addModal').classList.remove('open');
     document.getElementById('btnCloseView').onclick=()=>document.getElementById('viewModal').classList.remove('open');
-    document.getElementById('btnReload').onclick=()=>load(true);
     const moreBtn2=document.getElementById('btnMore'); if(moreBtn2) moreBtn2.onclick=()=>load(false);
     document.getElementById('btnMusic').onclick=()=>{ musicOn=!musicOn; if(musicOn) startMusic(); else stopMusic(); };
-    const sideAdd=document.getElementById('btnAddSide');
-    if(sideAdd) sideAdd.onclick=()=>document.getElementById('addModal').classList.add('open');
-    document.getElementById('btnShare').onclick=async()=>{
-      try{ if(navigator.share) await navigator.share({title:'TREELY',url:location.href}); else {await navigator.clipboard.writeText(location.href); toast('لینک کپی شد')} }
-      catch{ try{await navigator.clipboard.writeText(location.href); toast('لینک کپی شد')}catch{toast('اشتراک ممکن نشد')} }
-    };
-    document.getElementById('btnFull').onclick=async()=>{ try{ if(!document.fullscreenElement) await document.documentElement.requestFullscreen(); else await document.exitFullscreen(); }catch{toast('تمام‌صفحه پشتیبانی نمی‌شود')} };
+
     document.getElementById('addForm').onsubmit=async(e)=>{
       e.preventDefault();
       const fd=new FormData(e.target);
@@ -567,7 +628,7 @@
         document.getElementById('addModal').classList.remove('open');
         e.target.reset();
         toast('پیام با موفقیت روی درخت نشست');
-        await load();
+        await load(true);
       }catch(err){ toast(err.message||'ارسال ناموفق') }
       finally{ btn.disabled=false; btn.textContent='ثبت پیام' }
     };

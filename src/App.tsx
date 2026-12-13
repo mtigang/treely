@@ -7,7 +7,7 @@ import { Tree2D } from './components/Tree2D'
 import { Tree3D } from './components/Tree3D'
 import { AddMessageModal, MessageModal } from './components/Modals'
 
-const TREE_MUSIC_URL = 'https://raw.githubusercontent.com/mtigang/treely/main/Last%20Christmas%20%20%20Wham%21.m4a'
+const TREE_MUSIC_URL = `${import.meta.env.BASE_URL}music.mp3`
 
 export default function App() {
   const [messages, setMessages] = useState<TreeMessage[]>([])

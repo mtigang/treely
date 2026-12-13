@@ -562,30 +562,36 @@
       const accent = new THREE.Color(theme.accent);
       const paperEmissive = new THREE.Color(theme.glow);
 
-      // Clean envelope lighting (no colored backdrop plate)
-      const bodyMat = new THREE.MeshStandardMaterial({
-        color: theme.paper || 0xfff8ee, roughness: 0.45, metalness: 0.03,
-        emissive: paperEmissive, emissiveIntensity: 0.32,
-      });
-      bodyMat.fog = false;
-      const body = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, depth), bodyMat);
+      // Root light fix: MeshBasic face/stamp = always lit (not scene-light dependent)
+      const paper = theme.paper || '#fff8ee';
+      const faceCol = theme.face || '#fffdf8';
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(fw, fh, depth),
+        new THREE.MeshBasicMaterial({ color: paper, fog: false })
+      );
       body.userData.letterHit = true;
       env.add(body);
 
-      const faceMat = new THREE.MeshStandardMaterial({
-        color: 0xfffdf8, roughness: 0.5, metalness: 0.02,
-        emissive: paperEmissive, emissiveIntensity: 0.24,
-      });
-      faceMat.fog = false;
-      const face = new THREE.Mesh(new THREE.PlaneGeometry(fw * 0.94, fh * 0.9), faceMat);
+      const face = new THREE.Mesh(
+        new THREE.PlaneGeometry(fw * 0.94, fh * 0.9),
+        new THREE.MeshBasicMaterial({ color: faceCol, fog: false })
+      );
       face.position.z = depth * 0.52 + 0.001;
       face.userData.letterHit = true;
       env.add(face);
 
-      // Small paper glint only
+      // Soft warm edge light strip (subtle, not a backdrop plate)
+      const edge = new THREE.Mesh(
+        new THREE.PlaneGeometry(fw * 0.94, fh * 0.08),
+        new THREE.MeshBasicMaterial({ color: paperEmissive, transparent: true, opacity: 0.55, fog: false })
+      );
+      edge.position.set(0, fh * 0.38, depth * 0.54);
+      edge.userData.letterHit = false;
+      env.add(edge);
+
       const glint = new THREE.Mesh(
-        new THREE.CircleGeometry(size * 0.065, 10),
-        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, fog: false })
+        new THREE.CircleGeometry(size * 0.06, 10),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, fog: false })
       );
       glint.position.set(-fw * 0.28, fh * 0.28, depth * 0.55);
       glint.userData.letterHit = false;
@@ -685,11 +691,14 @@
           surfaceNormal.normalize();
           if (surfaceNormal.lengthSq() < 0.01) surfaceNormal.copy(dirOut);
 
-          // Top short peg, bottom longer peg (clear dense lower leaves)
-          const pegLen = 0.05 + (1 - heightRatio) * 0.24;
-          const push = 0.018 + (1 - heightRatio) * 0.08;
-          const attach = hit.point.clone().addScaledVector(surfaceNormal, push);
-          if (placed.some((q) => q.distanceTo(attach) < MIN_DIST)) continue;
+          // Peg root embeds into foliage; only the outer shaft sticks out
+          // Top: short outward length; bottom: longer so envelope clears dense leaves
+          const pegOut = 0.05 + (1 - heightRatio) * 0.22;
+          const embed = 0.035; // inner tip goes into the tree/leaves
+          const pegLen = pegOut + embed;
+          // Group origin = inner tip of peg (inside surface along -normal)
+          const attach = hit.point.clone().addScaledVector(surfaceNormal, -embed);
+          if (placed.some((q) => q.distanceTo(hit.point) < MIN_DIST)) continue;
 
           const size = 0.055 + sp.t * 0.035;
           const letter = makeLetterFromModel(size, sealColor, pegLen);

@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0a1628" />
+  <title>TREELY | درخت مجازی من</title>
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root { --bg:#0a1628; --panel:rgba(12,24,44,.78); --border:rgba(212,160,23,.28); --text:#f3f6fb; --muted:#a9b7cb; --accent:#d4a017; font-family:Vazirmatn,system-ui,sans-serif; }
+    *{box-sizing:border-box} body{margin:0;min-height:100vh;background:radial-gradient(1200px 700px at 50% -10%,#16325a 0%,var(--bg) 55%,#050b14 100%);color:var(--text)}
+    .glass{background:var(--panel);border:1px solid var(--border);backdrop-filter:blur(14px);border-radius:18px;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+    .app{max-width:1100px;margin:0 auto;padding:12px;display:grid;gap:12px}
+    header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 16px;flex-wrap:wrap}
+    .brand strong{color:var(--accent);letter-spacing:.08em}
+    .brand span{color:var(--muted);font-size:.9rem}
+    .main{display:grid;grid-template-columns:300px 1fr;gap:12px}
+    .side{padding:16px}
+    .stage{min-height:62vh;position:relative;overflow:hidden}
+    .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+    .stat{padding:12px;border-radius:14px;background:rgba(255,255,255,.04)}
+    .stat b{display:block;font-size:1.25rem}
+    .stat span{color:var(--muted);font-size:.85rem}
+    .desc{color:var(--muted);line-height:1.8}
+    button{font:inherit;cursor:pointer;border-radius:12px;border:1px solid var(--border);background:rgba(10,20,36,.75);color:var(--text);padding:10px 12px}
+    .primary{background:linear-gradient(135deg,#c99612,#e0b33a);color:#1a1200;border:none;font-weight:600}
+    .toolbar{position:absolute;inset-inline-start:12px;bottom:12px;display:flex;gap:8px;z-index:5}
+    #c3d,#c2d{width:100%;height:100%;min-height:62vh;display:block}
+    #c2d{display:none}
+    .modal-bg{position:fixed;inset:0;background:rgba(2,8,18,.62);display:none;place-items:center;padding:16px;z-index:50}
+    .modal-bg.open{display:grid}
+    .modal{width:min(460px,100%);padding:18px}
+    .field{display:grid;gap:6px;margin-bottom:12px}
+    .field label{color:var(--muted);font-size:.9rem}
+    .field input,.field textarea{width:100%;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:rgba(0,0,0,.25);color:var(--text);padding:10px 12px}
+    .row{display:flex;gap:8px;justify-content:flex-end}
+    .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);padding:10px 14px;border-radius:999px;background:rgba(16,28,48,.92);border:1px solid var(--border);z-index:60;display:none}
+    .toast.show{display:block}
+    .flake{position:fixed;top:-10px;border-radius:50%;background:#fff;animation:fall linear infinite;pointer-events:none;z-index:1}
+    @keyframes fall{to{transform:translateY(110vh) translateX(20px)}}
+    @media(max-width:900px){.main{grid-template-columns:1fr}.stage{order:-1;min-height:55vh}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="glass">
+      <div class="brand"><strong>TREELY</strong><span>امیر — درخت زمستانی من</span></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button id="btnMode">حالت: سه‌بعدی</button>
+        <button id="btnShare">اشتراک</button>
+        <button id="btnFull">تمام‌صفحه</button>
+        <button class="primary" id="btnAdd">پیام بگذار</button>
+      </div>
+    </header>
+    <div class="main">
+      <aside class="side glass">
+        <h1 style="margin:0 0 8px;font-size:1.35rem">درخت زمستانی من</h1>
+        <p class="desc">اینجا می‌تونی یه پیام گرم بذاری و بخشی از درخت من باشی.</p>
+        <p class="desc">به TREELY خوش اومدی — پیام‌ات را روی درخت آویزون کن.</p>
+        <div class="stats">
+          <div class="stat"><b id="total">0</b><span>پیام</span></div>
+          <div class="stat"><b id="visible">0</b><span>زیور</span></div>
+        </div>
+      </aside>
+      <section class="stage glass">
+        <canvas id="c3d"></canvas>
+        <svg id="c2d" viewBox="0 0 300 420"></svg>
+        <div class="toolbar"><button id="btnReload">بازنشانی</button></div>
+      </section>
+    </div>
+  </div>
+
+  <div class="modal-bg" id="addModal">
+    <form class="modal glass" id="addForm">
+      <h3>افزودن پیام به درخت</h3>
+      <div class="field"><label>نام فرستنده</label><input name="sender" maxlength="40" required placeholder="مثلاً سارا" /></div>
+      <div class="field"><label>متن پیام</label><textarea name="message" rows="4" maxlength="280" required placeholder="پیام گرم خودت را بنویس..."></textarea></div>
+      <div class="row">
+        <button type="button" id="btnCancel">انصراف</button>
+        <button class="primary" type="submit" id="btnSubmit">ثبت پیام</button>
+      </div>
+    </form>
+  </div>
+  <div class="modal-bg" id="viewModal">
+    <div class="modal glass">
+      <h3 id="viewTitle">پیام</h3>
+      <p id="viewBody" style="color:var(--text)"></p>
+      <p id="viewDate" class="desc"></p>
+      <div class="row"><button type="button" id="btnCloseView">بستن</button></div>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const API = 'https://treely-api.omidrad1379620.workers.dev';
+    const COLORS = ['#e74c3c','#f1c40f','#3498db','#9b59b6','#e67e22','#1abc9c'];
+    let messages = [];
+    let mode = '3d';
+    let scene, camera, renderer, controls, ornamentGroup;
+
+    for (let i=0;i<40;i++){
+      const f=document.createElement('span');
+      f.className='flake';
+      f.style.left=Math.random()*100+'%';
+      f.style.width=f.style.height=(2+Math.random()*4)+'px';
+      f.style.opacity=0.35+Math.random()*0.5;
+      f.style.animationDuration=(8+Math.random()*10)+'s';
+      f.style.animationDelay=(Math.random()*8)+'s';
+      document.body.appendChild(f);
+    }
+
+    function toast(t){const el=document.getElementById('toast');el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),3000)}
+    function hash(s){let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;return h}
+
+    async function load(){
+      try{
+        const r=await fetch(API+'/api/messages?tree_id=main&limit=100');
+        const d=await r.json();
+        messages=d.messages||[];
+        document.getElementById('total').textContent=d.total||messages.length;
+        document.getElementById('visible').textContent=messages.length;
+        draw2d();
+        draw3dOrnaments();
+      }catch(e){toast('خطا در دریافت پیام‌ها')}
+    }
+
+    function draw2d(){
+      const svg=document.getElementById('c2d');
+      svg.innerHTML=`
+        <polygon points="150,40 60,160 240,160" fill="#1d6a3c"/>
+        <polygon points="150,90 45,210 255,210" fill="#1a5f36"/>
+        <polygon points="150,145 35,280 265,280" fill="#174f2e"/>
+        <rect x="138" y="280" width="24" height="60" rx="4" fill="#6b4423"/>
+        <polygon points="150,18 158,36 142,36" fill="#f1c40f"/>`;
+      messages.slice(0,60).forEach((m,i)=>{
+        const h=hash(m.id); const layer=i%3; const y=90+layer*55+(h%35);
+        const spread=35+layer*28; const x=150+((h%100)/100-0.5)*spread*2;
+        const c=document.createElementNS('http://www.w3.org/2000/svg','circle');
+        c.setAttribute('cx',x); c.setAttribute('cy',y); c.setAttribute('r',6);
+        c.setAttribute('fill', m.ornament_color||COLORS[h%COLORS.length]);
+        c.style.cursor='pointer';
+        c.addEventListener('click',()=>openView(m));
+        svg.appendChild(c);
+      });
+    }
+
+    function init3d(){
+      const canvas=document.getElementById('c3d');
+      renderer=new THREE.WebGLRenderer({canvas, antialias:true});
+      renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));
+      const w=canvas.clientWidth||canvas.parentElement.clientWidth; const h=canvas.clientHeight||Math.max(window.innerHeight*0.55,420);
+      renderer.setSize(w,h,false);
+      scene=new THREE.Scene();
+      scene.background=new THREE.Color('#0a1628');
+      camera=new THREE.PerspectiveCamera(45,w/h,0.1,100);
+      camera.position.set(0,1.2,4.2);
+      controls=new OrbitControls(camera,renderer.domElement);
+      controls.enablePan=false; controls.minDistance=2.5; controls.maxDistance=7;
+      scene.add(new THREE.AmbientLight(0xffffff,0.55));
+      const d=new THREE.DirectionalLight(0xfff2d6,1.1); d.position.set(3,5,2); scene.add(d);
+      const trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.16,0.9,12), new THREE.MeshStandardMaterial({color:'#6b4423'}));
+      trunk.position.y=-1.6; scene.add(trunk);
+      for(let i=0;i<5;i++){
+        const cone=new THREE.Mesh(new THREE.ConeGeometry(0.55+i*0.28,0.9,16), new THREE.MeshStandardMaterial({color:i%2?'#1f6b3a':'#185a31', roughness:0.75}));
+        cone.position.y=1.6-i*0.55; scene.add(cone);
+      }
+      const star=new THREE.Mesh(new THREE.OctahedronGeometry(0.16), new THREE.MeshStandardMaterial({color:'#f1c40f', emissive:'#f1c40f', emissiveIntensity:0.6}));
+      star.position.y=2.55; scene.add(star);
+      ornamentGroup=new THREE.Group(); scene.add(ornamentGroup);
+      function animate(){requestAnimationFrame(animate); controls.update(); renderer.render(scene,camera)}
+      animate();
+      window.addEventListener('resize',()=>{
+        const w2=canvas.clientWidth||canvas.parentElement.clientWidth; const h2=canvas.clientHeight||Math.max(window.innerHeight*0.55,420);
+        camera.aspect=w2/h2; camera.updateProjectionMatrix(); renderer.setSize(w2,h2,false);
+      });
+      const raycaster=new THREE.Raycaster(); const mouse=new THREE.Vector2();
+      canvas.addEventListener('pointerdown',(ev)=>{
+        const rect=canvas.getBoundingClientRect();
+        mouse.x=((ev.clientX-rect.left)/rect.width)*2-1;
+        mouse.y=-((ev.clientY-rect.top)/rect.height)*2+1;
+        raycaster.setFromCamera(mouse,camera);
+        const hits=raycaster.intersectObjects(ornamentGroup.children);
+        if(hits[0]&&hits[0].object.userData.msg) openView(hits[0].object.userData.msg);
+      });
+    }
+
+    function draw3dOrnaments(){
+      if(!ornamentGroup) return;
+      while(ornamentGroup.children.length) ornamentGroup.remove(ornamentGroup.children[0]);
+      messages.slice(0,80).forEach((m,i)=>{
+        const h=hash(m.id); const layer=(i%5)+1; const y=2.2-layer*0.55; const radius=0.35+layer*0.22;
+        const angle=(h%360)*(Math.PI/180);
+        const mesh=new THREE.Mesh(new THREE.SphereGeometry(0.08,16,16), new THREE.MeshStandardMaterial({color:m.ornament_color||COLORS[h%COLORS.length], emissive:m.ornament_color||COLORS[h%COLORS.length], emissiveIntensity:0.25, metalness:0.3}));
+        mesh.position.set(Math.cos(angle)*radius,y,Math.sin(angle)*radius);
+        mesh.userData.msg=m; ornamentGroup.add(mesh);
+      });
+    }
+
+    function openView(m){
+      document.getElementById('viewTitle').textContent='پیام از '+m.sender_name;
+      document.getElementById('viewBody').textContent=m.message;
+      const d=new Date(m.created_at);
+      document.getElementById('viewDate').textContent=isNaN(d)?m.created_at:new Intl.DateTimeFormat('fa-IR',{dateStyle:'medium',timeStyle:'short'}).format(d);
+      document.getElementById('viewModal').classList.add('open');
+    }
+
+    document.getElementById('btnAdd').onclick=()=>document.getElementById('addModal').classList.add('open');
+    document.getElementById('btnCancel').onclick=()=>document.getElementById('addModal').classList.remove('open');
+    document.getElementById('btnCloseView').onclick=()=>document.getElementById('viewModal').classList.remove('open');
+    document.getElementById('btnReload').onclick=load;
+    document.getElementById('btnMode').onclick=()=>{
+      mode=mode==='3d'?'2d':'3d';
+      document.getElementById('btnMode').textContent='حالت: '+(mode==='3d'?'سه‌بعدی':'دوبعدی');
+      document.getElementById('c3d').style.display=mode==='3d'?'block':'none';
+      document.getElementById('c2d').style.display=mode==='3d'?'none':'block';
+    };
+    document.getElementById('btnShare').onclick=async()=>{
+      try{ if(navigator.share) await navigator.share({title:'TREELY',url:location.href}); else {await navigator.clipboard.writeText(location.href); toast('لینک کپی شد')} }
+      catch{ try{await navigator.clipboard.writeText(location.href); toast('لینک کپی شد')}catch{toast('اشتراک ممکن نشد')} }
+    };
+    document.getElementById('btnFull').onclick=async()=>{ try{ if(!document.fullscreenElement) await document.documentElement.requestFullscreen(); else await document.exitFullscreen(); }catch{toast('تمام‌صفحه پشتیبانی نمی‌شود')} };
+    document.getElementById('addForm').onsubmit=async(e)=>{
+      e.preventDefault();
+      const fd=new FormData(e.target);
+      const sender=String(fd.get('sender')||'').trim();
+      const message=String(fd.get('message')||'').trim();
+      const btn=document.getElementById('btnSubmit'); btn.disabled=true; btn.textContent='در حال ارسال...';
+      try{
+        const r=await fetch(API+'/api/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tree_id:'main',sender_name:sender,message})});
+        const d=await r.json();
+        if(!r.ok) throw new Error(d.error||'خطا');
+        document.getElementById('addModal').classList.remove('open');
+        e.target.reset();
+        toast('پیام با موفقیت روی درخت نشست');
+        await load();
+      }catch(err){ toast(err.message||'ارسال ناموفق') }
+      finally{ btn.disabled=false; btn.textContent='ثبت پیام' }
+    };
+
+    try{ init3d(); }catch(e){ mode='2d'; document.getElementById('c3d').style.display='none'; document.getElementById('c2d').style.display='block'; document.getElementById('btnMode').textContent='حالت: دوبعدی'; }
+    load();
+  </script>
+</body>
+</html>

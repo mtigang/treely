@@ -342,7 +342,11 @@
         toast('بارگذاری مدل درخت ناموفق بود');
       });
 
-      function animate(){requestAnimationFrame(animate); if(camera.position.y<0.35) camera.position.y=0.35; controls.update(); ornamentGroup.children.forEach((o)=>{if(o.userData && o.userData.msg) o.lookAt(camera.position)}); renderer.render(scene,camera)}
+      function animate(){requestAnimationFrame(animate); if(camera.position.y<0.35) camera.position.y=0.35; controls.update(); ornamentGroup.children.forEach((o)=>{
+          if(o.userData && o.userData.msg){
+            o.quaternion.copy(camera.quaternion); // always face camera
+          }
+        }); renderer.render(scene,camera)}
       animate();
       window.addEventListener('resize',()=>{
         const w2=canvas.clientWidth||canvas.parentElement.clientWidth; const h2=canvas.clientHeight||Math.max(window.innerHeight*0.55,420);
@@ -381,15 +385,13 @@
 
     function ornamentPositionFromId(id){
       const h = hash(String(id));
+      // Bias higher on the canopy so letters sit on foliage, not floating near base
       const t = ((h % 1000) / 1000);
-      const y = 0.55 + t * 2.55;
-      const radius = 0.18 + t * 1.05;
+      const y = 1.25 + t * 1.95;
+      const radius = 0.10 + t * 0.48;
       const angle = ((h >>> 8) % 360) * (Math.PI / 180);
-      const r = radius * 0.96;
-      // slight hang tilt from id (deterministic "random")
-      const tiltZ = (((h >>> 16) % 21) - 10) * 0.02; // -0.2 .. 0.2 rad
-      const tiltX = (((h >>> 12) % 15) - 7) * 0.012;
-      return { x: Math.cos(angle) * r, y, z: Math.sin(angle) * r, t, tiltZ, tiltX };
+      const r = radius * 0.9;
+      return { x: Math.cos(angle) * r, y, z: Math.sin(angle) * r, t };
     }
 
     function makeLetterFromModel(size, sealColor, detailed){
@@ -455,7 +457,7 @@
       messages.forEach((m)=>{
         const p = ornamentPositionFromId(m.id);
         const sealColor = m.ornament_color || COLORS[hash(m.id) % COLORS.length];
-        const size = 0.055 + p.t * 0.055;
+        const size = 0.045 + p.t * 0.04;
         const detailed = p.t > 0.28;
 
         // Cast inward from outside the tree so every letter sits on the real model surface.
@@ -474,7 +476,7 @@
           ? hit.face.normal.clone().applyNormalMatrix(normalMatrix.getNormalMatrix(hit.object.matrixWorld)).normalize()
           : outward.clone();
         const letter = makeLetterFromModel(size, sealColor, detailed);
-        letter.position.copy(hit.point).addScaledVector(surfaceNormal, 0.018);
+        letter.position.copy(hit.point).addScaledVector(surfaceNormal, 0.006);
         letter.lookAt(letter.position.clone().add(surfaceNormal));
         letter.userData.msg = m;
         letter.userData.baseScale = 1;

@@ -441,26 +441,50 @@
     function draw3dOrnaments(){
       if(!ornamentGroup) return;
       while(ornamentGroup.children.length) ornamentGroup.remove(ornamentGroup.children[0]);
+      const treeRoot = window.__treeRoot;
+      if(!treeRoot) return;
+      treeRoot.updateMatrixWorld(true);
+      const treeBox = new THREE.Box3().setFromObject(treeRoot);
+      const treeCenter = treeBox.getCenter(new THREE.Vector3());
+      const treeSize = treeBox.getSize(new THREE.Vector3());
+      const raycaster = new THREE.Raycaster();
+      const normalMatrix = new THREE.Matrix3();
+      const outward = new THREE.Vector3();
+      const inward = new THREE.Vector3();
+      const origin = new THREE.Vector3();
       messages.forEach((m)=>{
         const p = ornamentPositionFromId(m.id);
         const sealColor = m.ornament_color || COLORS[hash(m.id) % COLORS.length];
         const size = 0.055 + p.t * 0.055;
         const detailed = p.t > 0.28;
+
+        // Cast inward from outside the tree so every letter sits on the real model surface.
+        outward.set(Math.cos(((hash(String(m.id)) >>> 8) % 360) * Math.PI / 180), 0,
+          Math.sin(((hash(String(m.id)) >>> 8) % 360) * Math.PI / 180));
+        const y = THREE.MathUtils.clamp(p.y, treeBox.min.y + 0.12, treeBox.max.y - 0.12);
+        const reach = Math.max(treeSize.x, treeSize.z) * 1.15 + 0.35;
+        origin.copy(treeCenter).setY(y).addScaledVector(outward, reach);
+        inward.copy(outward).negate();
+        raycaster.set(origin, inward);
+        const hits = raycaster.intersectObject(treeRoot, true);
+        if(!hits.length) return;
+
+        const hit = hits[0];
+        const surfaceNormal = hit.face
+          ? normalMatrix.getNormalMatrix(hit.object.matrixWorld).multiplyVector3
+            ? hit.face.normal.clone().applyMatrix3(normalMatrix.getNormalMatrix(hit.object.matrixWorld)).normalize()
+            : outward.clone()
+          : outward.clone();
         const letter = makeLetterFromModel(size, sealColor, detailed);
-        letter.position.set(p.x, p.y, p.z);
-        letter.lookAt(p.x * 2.2, p.y, p.z * 2.2);
-        letter.rotation.z += p.tiltZ;
-        letter.rotation.x += p.tiltX;
+        letter.position.copy(hit.point).addScaledVector(surfaceNormal, 0.018);
+        letter.lookAt(letter.position.clone().add(surfaceNormal));
         letter.userData.msg = m;
         letter.userData.baseScale = 1;
-        const top = new THREE.Vector3(p.x * 0.78, p.y + size * 0.85, p.z * 0.78);
-        const bot = new THREE.Vector3(p.x, p.y + size * 0.45, p.z);
-        const geom = new THREE.BufferGeometry().setFromPoints([top, bot]);
-        const line = new THREE.Line(geom, new THREE.LineBasicMaterial({ color: 0xcfd8e6, transparent: true, opacity: 0.75 }));
-        ornamentGroup.add(line);
+        letter.userData.surfaceNormal = surfaceNormal.clone();
         ornamentGroup.add(letter);
-        const glow = new THREE.PointLight(sealColor, detailed ? 0.42 : 0.28, detailed ? 1.0 : 0.7);
-        glow.position.set(p.x, p.y, p.z);
+
+        const glow = new THREE.PointLight(sealColor, detailed ? 0.32 : 0.2, detailed ? 0.75 : 0.55);
+        glow.position.copy(letter.position);
         ornamentGroup.add(glow);
       });
     }

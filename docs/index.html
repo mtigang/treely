@@ -36,6 +36,10 @@
     .row{display:flex;gap:8px;justify-content:flex-end}
     .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);padding:10px 14px;border-radius:999px;background:rgba(16,28,48,.92);border:1px solid var(--border);z-index:60;display:none}
     .toast.show{display:block}
+    circle.orn, g.orn-group { cursor:pointer; transition: transform .18s ease, filter .18s ease; transform-box: fill-box; transform-origin: center; }
+    g.orn-group:hover, g.orn-group.selected { filter: drop-shadow(0 0 6px rgba(255,220,140,.85)); }
+    g.orn-group:hover { transform: scale(1.18); }
+    g.orn-group.selected { transform: scale(1.22); }
     .flake{position:fixed;top:-10px;border-radius:50%;background:#fff;animation:fall linear infinite;pointer-events:none;z-index:1}
     @keyframes fall{to{transform:translateY(110vh) translateX(20px)}}
     @media(max-width:900px){.main{grid-template-columns:1fr}.stage{order:-1;min-height:55vh}}
@@ -185,6 +189,21 @@
             <stop offset="0%" stop-color="#2f9e57"/>
             <stop offset="100%" stop-color="#145a32"/>
           </linearGradient>
+          <radialGradient id="ballRed" cx="32%" cy="28%" r="70%">
+            <stop offset="0%" stop-color="#ff7b6e"/>
+            <stop offset="45%" stop-color="#c0392b"/>
+            <stop offset="100%" stop-color="#7a1c14"/>
+          </radialGradient>
+          <radialGradient id="ballGold" cx="32%" cy="28%" r="70%">
+            <stop offset="0%" stop-color="#ffe9a8"/>
+            <stop offset="45%" stop-color="#d4a017"/>
+            <stop offset="100%" stop-color="#8a6500"/>
+          </radialGradient>
+          <radialGradient id="ballBlue" cx="32%" cy="28%" r="70%">
+            <stop offset="0%" stop-color="#8ec5ff"/>
+            <stop offset="45%" stop-color="#2e86de"/>
+            <stop offset="100%" stop-color="#154a8a"/>
+          </radialGradient>
         </defs>
         <rect width="300" height="440" fill="url(#bg2)"/>
         <ellipse cx="150" cy="400" rx="70" ry="12" fill="#0b1524" opacity="0.55"/>
@@ -198,19 +217,29 @@
         <path d="M90 160 Q150 175 210 160" stroke="#f1c40f" stroke-width="2" fill="none" opacity="0.7"/>
         <path d="M75 230 Q150 250 225 230" stroke="#f1c40f" stroke-width="2" fill="none" opacity="0.7"/>
         <path d="M65 300 Q150 320 235 300" stroke="#f1c40f" stroke-width="2" fill="none" opacity="0.7"/>`;
+      const grads=['url(#ballRed)','url(#ballGold)','url(#ballBlue)'];
       messages.slice(0,50).forEach((m,i)=>{
         const h=hash(m.id);
-        const band = i % 4;
+        const band = i % 4; // layer 0 top .. 3 bottom
         const yBase = [120, 180, 245, 310][band];
-        const y = yBase + (h % 28) - 10;
-        const halfW = [45, 65, 85, 100][band];
+        const y = yBase + (h % 24) - 8;
+        const halfW = [42, 62, 82, 98][band];
         const x = 150 + ((h % 1000) / 1000 - 0.5) * halfW * 1.7;
-        const color = m.ornament_color || COLORS[h % COLORS.length];
-        html += `<circle class="orn" data-i="${i}" cx="${x}" cy="${y}" r="7" fill="${color}" stroke="#fff8" stroke-width="1" style="cursor:pointer"/>`;
+        const r = 5 + band * 1.6; // smaller near tip
+        const fill = grads[i % 3]; // even red/gold/blue
+        const branchY = y - r - 2;
+        const branchX = x + (x>150? -2: 2);
+        html += `<g class="orn-group" data-i="${i}">
+          <line x1="${branchX}" y1="${branchY-8}" x2="${x}" y2="${y-r}" stroke="#cfd8e6" stroke-width="1" opacity="0.75"/>
+          <circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" stroke="rgba(255,255,255,.22)" stroke-width="0.8"/>
+          <circle cx="${x - r*0.32}" cy="${y - r*0.35}" r="${Math.max(1.2, r*0.22)}" fill="#fff" opacity="0.75"/>
+        </g>`;
       });
       svg.innerHTML = html;
-      svg.querySelectorAll('.orn').forEach((el)=>{
+      svg.querySelectorAll('.orn-group').forEach((el)=>{
         el.addEventListener('click',()=>{
+          svg.querySelectorAll('.orn-group').forEach(g=>g.classList.remove('selected'));
+          el.classList.add('selected');
           const i=Number(el.getAttribute('data-i'));
           if(messages[i]) openView(messages[i]);
         });
@@ -278,25 +307,37 @@
         camera.aspect=w2/h2; camera.updateProjectionMatrix(); renderer.setSize(w2,h2,false);
       });
       const raycaster=new THREE.Raycaster(); const mouse=new THREE.Vector2();
-      canvas.addEventListener('pointerdown',(ev)=>{
+      function pickOrnament(ev){
         const rect=canvas.getBoundingClientRect();
         mouse.x=((ev.clientX-rect.left)/rect.width)*2-1;
         mouse.y=-((ev.clientY-rect.top)/rect.height)*2+1;
         raycaster.setFromCamera(mouse,camera);
-        const hits=raycaster.intersectObjects(ornamentGroup.children);
-        if(hits[0]&&hits[0].object.userData.msg) openView(hits[0].object.userData.msg);
+        const targets=ornamentGroup.children.filter(o=>o.isMesh && o.userData.msg);
+        return raycaster.intersectObjects(targets, true);
+      }
+      let hovered=null;
+      canvas.addEventListener('pointermove',(ev)=>{
+        const hits=pickOrnament(ev);
+        const obj=hits[0] && (hits[0].object.userData.msg ? hits[0].object : hits[0].object.parent);
+        if(hovered && hovered!==obj){ hovered.scale.setScalar(hovered.userData.baseScale||1); hovered=null; canvas.style.cursor='default'; }
+        if(obj && obj.userData.msg){ hovered=obj; obj.scale.setScalar((obj.userData.baseScale||1)*1.22); canvas.style.cursor='pointer'; }
+      });
+      canvas.addEventListener('pointerdown',(ev)=>{
+        const hits=pickOrnament(ev);
+        const obj=hits[0] && (hits[0].object.userData.msg ? hits[0].object : hits[0].object.parent);
+        if(obj && obj.userData.msg) openView(obj.userData.msg);
       });
     }
 
     function ornamentPosition(i, total){
       const n = Math.max(total, 1);
-      const t = (i + 0.5) / n;
+      const t = (i + 0.5) / n; // 0 top -> 1 bottom
       const y = 0.55 + t * 2.55;
       const radius = 0.18 + t * 1.05;
       const turns = 4.2;
       const angle = i * (Math.PI * 2 * turns / Math.max(n, 8));
-      const r = radius * (0.92 + (hash(String(i)) % 15) / 100);
-      return { x: Math.cos(angle) * r, y, z: Math.sin(angle) * r };
+      const r = radius * 0.96;
+      return { x: Math.cos(angle) * r, y, z: Math.sin(angle) * r, t };
     }
 
     function draw3dOrnaments(){
@@ -304,23 +345,39 @@
       while(ornamentGroup.children.length) ornamentGroup.remove(ornamentGroup.children[0]);
       const list = messages.slice(0, 70);
       list.forEach((m,i)=>{
-        const h=hash(m.id);
         const p = ornamentPosition(i, list.length);
-        const mesh=new THREE.Mesh(
-          new THREE.SphereGeometry(0.065, 16, 16),
-          new THREE.MeshStandardMaterial({
-            color: m.ornament_color || COLORS[h % COLORS.length],
-            emissive: m.ornament_color || COLORS[h % COLORS.length],
-            emissiveIntensity: 0.4,
-            metalness: 0.5,
-            roughness: 0.22,
-          })
+        const color = COLORS[i % 3]; // even red/gold/blue by index
+        const size = 0.045 + p.t * 0.045; // smaller near tip
+        const mat = new THREE.MeshStandardMaterial({
+          color,
+          emissive: color,
+          emissiveIntensity: 0.28,
+          metalness: 0.55,
+          roughness: 0.28,
+        });
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(size, 20, 20), mat);
+        ball.position.set(p.x, p.y, p.z);
+        ball.userData.msg = m;
+        ball.userData.baseScale = 1;
+
+        // highlight speck (small white sphere)
+        const hl = new THREE.Mesh(
+          new THREE.SphereGeometry(size * 0.22, 10, 10),
+          new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75 })
         );
-        mesh.position.set(p.x, p.y, p.z);
-        mesh.userData.msg = m;
-        ornamentGroup.add(mesh);
+        hl.position.set(-size * 0.35, size * 0.35, size * 0.35);
+        ball.add(hl);
+
+        // string to branch (toward trunk axis)
+        const top = new THREE.Vector3(p.x * 0.72, p.y + size + 0.08, p.z * 0.72);
+        const bot = new THREE.Vector3(p.x, p.y + size * 0.9, p.z);
+        const geom = new THREE.BufferGeometry().setFromPoints([top, bot]);
+        const line = new THREE.Line(geom, new THREE.LineBasicMaterial({ color: 0xcfd8e6, transparent: true, opacity: 0.7 }));
+        ornamentGroup.add(line);
+        ornamentGroup.add(ball);
       });
     }
+
 
     function openView(m){
       document.getElementById('viewTitle').textContent='پیام از '+m.sender_name;

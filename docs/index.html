@@ -441,7 +441,25 @@
         );
         group.add(paper);
       }
-      const sealR = detailed ? size * 0.24 : size * 0.2;
+      // A guaranteed front-facing paper face: this keeps the envelope and postage stamp visible even if the source GLB uses a different local front axis.
+      const fw=size*1.55, fh=size*1.08, cr=size*0.075;
+      const faceShape=new THREE.Shape();
+      faceShape.moveTo(-fw/2+cr,-fh/2); faceShape.lineTo(fw/2-cr,-fh/2);
+      faceShape.quadraticCurveTo(fw/2,-fh/2,fw/2,-fh/2+cr);
+      faceShape.lineTo(fw/2,fh/2-cr); faceShape.quadraticCurveTo(fw/2,fh/2,fw/2-cr,fh/2);
+      faceShape.lineTo(-fw/2+cr,fh/2); faceShape.quadraticCurveTo(-fw/2,fh/2,-fw/2,fh/2-cr);
+      faceShape.lineTo(-fw/2,-fh/2+cr); faceShape.quadraticCurveTo(-fw/2,-fh/2,-fw/2+cr,-fh/2);
+      const face=new THREE.Mesh(new THREE.ShapeGeometry(faceShape),new THREE.MeshStandardMaterial({color:0xfff8e9,roughness:.62,metalness:.02,side:THREE.DoubleSide,emissive:0x33291a,emissiveIntensity:.08}));
+      face.position.z=size*.48; group.add(face);
+      const stamp=new THREE.Mesh(new THREE.BoxGeometry(size*.42,size*.34,size*.025),new THREE.MeshStandardMaterial({color:sealColor,emissive:sealColor,emissiveIntensity:.75,roughness:.3,metalness:.22}));
+      stamp.position.set(fw*.29,fh*.23,size*.5); group.add(stamp);
+      const stampMark=new THREE.Mesh(new THREE.CircleGeometry(size*.095,20),new THREE.MeshBasicMaterial({color:0xfff2d2,transparent:true,opacity:.9}));
+      stampMark.position.set(fw*.29,fh*.23,size*.516); group.add(stampMark);
+      const foldGeo=new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(-fw*.47,fh*.39,size*.495),new THREE.Vector3(0,-fh*.12,size*.495),new THREE.Vector3(fw*.47,fh*.39,size*.495)
+      ]);
+      const fold=new THREE.Line(foldGeo,new THREE.LineBasicMaterial({color:0xc9ad7d,transparent:true,opacity:.85})); group.add(fold);
+      const sealR = detailed ? size * 0.13 : size * 0.11;
       const seal = new THREE.Mesh(
         new THREE.CircleGeometry(sealR, detailed ? 18 : 10),
         new THREE.MeshStandardMaterial({
@@ -449,14 +467,14 @@
           metalness: 0.5, roughness: 0.22, side: THREE.DoubleSide,
         })
       );
-      seal.position.set(0, 0, size * 0.35);
+      seal.position.set(-fw*0.22, -fh*0.18, size * 0.535);
       group.add(seal);
       if (detailed) {
         const hl = new THREE.Mesh(
           new THREE.CircleGeometry(sealR * 0.28, 8),
           new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 })
         );
-        hl.position.set(-sealR * 0.25, sealR * 0.25, size * 0.36);
+        hl.position.set(-fw*0.22-sealR * 0.25, -fh*0.18+sealR * 0.25, size * 0.545);
         group.add(hl);
       }
       return group;

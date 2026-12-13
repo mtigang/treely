@@ -773,6 +773,8 @@ function openView(m){
       if(endCam.y < 0.5) endCam.y = 0.5;
       const dur = 2200;
       const t0 = performance.now();
+      const previousMinDistance = controls.minDistance;
+      controls.minDistance = 1.35;
       controls.enabled = false;
       function step(now){
         const u = Math.min(1, (now - t0) / dur);
@@ -783,6 +785,7 @@ function openView(m){
         if(u < 1) requestAnimationFrame(step);
         else {
           controls.enabled = true;
+          controls.minDistance = previousMinDistance;
         }
       }
       requestAnimationFrame(step);
@@ -863,6 +866,8 @@ function openView(m){
         if(!r.ok) throw new Error(d.error||'خطا');
         document.getElementById('addModal').classList.remove('open');
         e.target.reset();
+        if(selectedTheme) selectedTheme.value='ruby';
+        document.querySelectorAll('.theme-choice').forEach(x=>x.classList.toggle('active',x.dataset.theme==='ruby'));
         toast('پیام با موفقیت روی درخت نشست');
         await load(true);
       }catch(err){ toast(err.message||'ارسال ناموفق') }

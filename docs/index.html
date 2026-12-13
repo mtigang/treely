@@ -673,7 +673,7 @@
       const placed = [];
       const MIN_DIST = 0.22; // keep letters a few cm apart on the surface
 
-      messages.forEach((m)=>{
+      messages.forEach((m, messageIndex)=>{
         const sealColor = m.ornament_color || COLORS[hash(m.id) % COLORS.length];
         let placedOk = false;
 
@@ -740,6 +740,32 @@
           window.__letterById[m.id] = letter;
           placed.push(attach);
           placedOk = true;
+        }
+
+        // Fallback: if the model raycast cannot find a branch surface, still
+        // mount the envelope just outside the visible canopy instead of dropping it.
+        if (!placedOk) {
+          const seed = hash(String(m.id) + ':fallback');
+          const angle = -1.18 + (messageIndex % 20) / 19 * 2.36;
+          const heightRatio = 0.28 + ((seed >>> 8) % 1000) / 1000 * 0.58;
+          const y = treeBox.min.y + treeSize.y * heightRatio;
+          const radius = Math.max(treeSize.x, treeSize.z) * 0.39 + 0.12;
+          const outward = new THREE.Vector3(Math.sin(angle), 0.08, Math.cos(angle)).normalize();
+          const attach = new THREE.Vector3(
+            treeCenter.x + outward.x * radius,
+            y,
+            treeCenter.z + outward.z * radius
+          );
+          const size = 0.075 + heightRatio * 0.025;
+          const letter = makeLetterFromModel(size, sealColor, 0.18);
+          letter.position.copy(attach);
+          letter.rotation.set(0, Math.atan2(outward.x, outward.z), 0);
+          letter.userData.msg = m;
+          letter.userData.baseScale = 1;
+          letter.userData.isLetter = true;
+          letter.userData.msgId = m.id;
+          ornamentGroup.add(letter);
+          window.__letterById[m.id] = letter;
         }
       });
     }

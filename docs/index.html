@@ -525,8 +525,8 @@
       //  - peg along +Z (out toward camera / outward applied in draw)
       //  - string down -Y
       //  - envelope faces +Z (forward)
-      const PEG = Math.max(0.11, Math.min(0.28, pegLen || 0.15));
-      const STRING = 0.09;
+      const PEG = Math.max(0.045, Math.min(0.09, pegLen || 0.06));
+      const STRING = 0.025;
       const group = new THREE.Group();
 
       const peg = new THREE.Mesh(
@@ -718,15 +718,13 @@
           surfaceNormal.normalize();
           if (surfaceNormal.lengthSq() < 0.01) surfaceNormal.copy(dirOut);
 
-          const attach = hit.point.clone().addScaledVector(surfaceNormal, 0.012);
+          const attach = hit.point.clone().addScaledVector(surfaceNormal, 0.005);
           if (placed.some((q) => q.distanceTo(attach) < MIN_DIST)) continue;
 
           const size = 0.065 + tJ * 0.04;
           // Lower on tree => longer peg so letter stays outside denser canopy
-          const pegLen = 0.11 + (1 - heightRatio) * 0.17;
+          const pegLen = 0.055 + (1 - heightRatio) * 0.025;
           const letter = makeLetterFromModel(size, sealColor, pegLen);
-          // Push further out near the base where radius grows
-          attach.addScaledVector(surfaceNormal, 0.01 + (1 - heightRatio) * 0.04);
           letter.position.copy(attach);
           const outwardFlat = new THREE.Vector3(surfaceNormal.x, 0, surfaceNormal.z).normalize();
           if (outwardFlat.lengthSq() < 0.01) outwardFlat.set(0, 0, 1);
@@ -742,30 +740,60 @@
           placedOk = true;
         }
 
-        // Fallback: if the model raycast cannot find a branch surface, still
-        // mount the envelope just outside the visible canopy instead of dropping it.
+        // Fallback: search the actual tree mesh from many angles/heights.
+        // This keeps every envelope attached to the canopy instead of floating nearby.
         if (!placedOk) {
-          const seed = hash(String(m.id) + ':fallback');
-          const angle = -1.18 + (messageIndex % 20) / 19 * 2.36;
-          const heightRatio = 0.28 + ((seed >>> 8) % 1000) / 1000 * 0.58;
-          const y = treeBox.min.y + treeSize.y * heightRatio;
-          const radius = Math.max(treeSize.x, treeSize.z) * 0.39 + 0.12;
-          const outward = new THREE.Vector3(Math.sin(angle), 0.08, Math.cos(angle)).normalize();
-          const attach = new THREE.Vector3(
-            treeCenter.x + outward.x * radius,
-            y,
-            treeCenter.z + outward.z * radius
-          );
-          const size = 0.075 + heightRatio * 0.025;
-          const letter = makeLetterFromModel(size, sealColor, 0.18);
-          letter.position.copy(attach);
-          letter.rotation.set(0, Math.atan2(outward.x, outward.z), 0);
-          letter.userData.msg = m;
-          letter.userData.baseScale = 1;
-          letter.userData.isLetter = true;
-          letter.userData.msgId = m.id;
-          ornamentGroup.add(letter);
-          window.__letterById[m.id] = letter;
+          const seed = hash(String(m.id) + ':surface-fallback');
+          const reach = Math.max(treeSize.x, treeSize.z) * 1.15 + 0.4;
+          const angleOffset = ((seed % 1000) / 1000) * Math.PI * 2;
+          const heightOffset = ((seed >>> 8) % 7);
+          let surfaceHit = null;
+          let surfaceDir = null;
+
+          for (let h = 0; h < 9 && !surfaceHit; h++) {
+            const level = (h + heightOffset) % 9;
+            const y = treeBox.min.y + treeSize.y * (0.18 + level * 0.085);
+            for (let a = 0; a < 48 && !surfaceHit; a++) {
+              const angle = angleOffset + (a / 48) * Math.PI * 2;
+              const dir = new THREE.Vector3(Math.sin(angle), 0, Math.cos(angle));
+              const origin = new THREE.Vector3(
+                treeCenter.x + dir.x * reach,
+                y,
+                treeCenter.z + dir.z * reach
+              );
+              raycaster.set(origin, dir.clone().negate());
+              const hits = raycaster.intersectObject(treeRoot, true);
+              if (!hits.length) continue;
+              const candidate = hits[0];
+              const candidateNormal = candidate.face
+                ? candidate.face.normal.clone().applyNormalMatrix(normalMatrix.getNormalMatrix(candidate.object.matrixWorld)).normalize()
+                : dir.clone();
+              if (candidateNormal.dot(dir) < 0) candidateNormal.negate();
+              if (placed.some((q) => q.distanceTo(candidate.point) < MIN_DIST)) continue;
+              surfaceHit = candidate;
+              surfaceDir = candidateNormal;
+            }
+          }
+
+          if (surfaceHit) {
+            const heightRatio = (surfaceHit.point.y - treeBox.min.y) / Math.max(treeSize.y, 0.001);
+            surfaceDir.y *= 0.12;
+            surfaceDir.normalize();
+            const attach = surfaceHit.point.clone().addScaledVector(surfaceDir, 0.005);
+            const size = 0.075 + heightRatio * 0.025;
+            const letter = makeLetterFromModel(size, sealColor, 0.06);
+            letter.position.copy(attach);
+            const outwardFlat = new THREE.Vector3(surfaceDir.x, 0, surfaceDir.z).normalize();
+            if (outwardFlat.lengthSq() < 0.01) outwardFlat.set(0, 0, 1);
+            letter.rotation.set(0, Math.atan2(outwardFlat.x, outwardFlat.z), 0);
+            letter.userData.msg = m;
+            letter.userData.baseScale = 1;
+            letter.userData.isLetter = true;
+            letter.userData.msgId = m.id;
+            ornamentGroup.add(letter);
+            window.__letterById[m.id] = letter;
+            placed.push(attach);
+          }
         }
       });
     }

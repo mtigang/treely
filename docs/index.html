@@ -262,27 +262,33 @@
       const w=canvas.clientWidth||canvas.parentElement.clientWidth; const h=canvas.clientHeight||Math.max(window.innerHeight*0.55,420);
       renderer.setSize(w,h,false);
       scene=new THREE.Scene();
-      scene.background=new THREE.Color('#101e32');
-      scene.fog = new THREE.FogExp2(0x1a2f4a, 0.055);
+      scene.background=new THREE.Color('#dce9f5');
+      scene.fog = new THREE.Fog(0xdce9f5, 7, 24);
       camera=new THREE.PerspectiveCamera(42,w/h,0.1,100);
-      camera.position.set(2.2, 2.4, 4.2);
+      camera.position.set(0, 2.25, 5.6);
       controls=new OrbitControls(camera,renderer.domElement);
-      controls.enablePan=false; controls.minDistance=2.4; controls.maxDistance=7.5; controls.target.set(0,1.25,0); controls.minPolarAngle=0.25; controls.maxPolarAngle=Math.PI/2.05; controls.update();
+      controls.enablePan=false; controls.minDistance=3.2; controls.maxDistance=7.5; controls.target.set(0,1.35,0); controls.minPolarAngle=0.25; controls.maxPolarAngle=Math.PI/2.05; controls.update();
       scene.add(new THREE.AmbientLight(0xc5d8ef,0.7));
       const key=new THREE.DirectionalLight(0xfff1d6,1.35); key.position.set(3,6,2); scene.add(key);
       const rim=new THREE.PointLight(0x7ec8ff,0.7,12); rim.position.set(-2.5,2.2,2.5); scene.add(rim);
       const warm=new THREE.PointLight(0xffb347,0.55,10); warm.position.set(1.5,0.5,-1.5); scene.add(warm);
       // deep frozen ground under snow layer
-      const ground=new THREE.Mesh(
-        new THREE.CircleGeometry(3.2,64),
-        new THREE.MeshStandardMaterial({color:'#1a2a3d', roughness:0.98, metalness:0.02})
-      );
-      ground.rotation.x=-Math.PI/2; ground.position.y=-0.03; scene.add(ground);
+      const ground=new THREE.Mesh(new THREE.PlaneGeometry(80,80),new THREE.MeshStandardMaterial({color:0xf0f6fc,roughness:1}));
+      ground.rotation.x=-Math.PI/2; ground.position.y=-0.035; scene.add(ground);
+      const snowHills=new THREE.Group();
+      [[-5,-2,1.1],[4,-3,1.4],[-3,4,1.3],[5,4,1.6],[-7,1,1.8],[7,0,1.5]].forEach(([x,z,r])=>{const h=new THREE.Mesh(new THREE.SphereGeometry(r,20,14),new THREE.MeshStandardMaterial({color:0xf7fbff,roughness:1}));h.scale.y=0.34;h.position.set(x,r*0.1,z);snowHills.add(h)});scene.add(snowHills);
+      const snowCount=650,snowPositions=new Float32Array(snowCount*3),snowSpeeds=new Float32Array(snowCount);
+      for(let i=0;i<snowCount;i++){snowPositions[i*3]=(Math.random()-.5)*18;snowPositions[i*3+1]=Math.random()*10;snowPositions[i*3+2]=(Math.random()-.5)*16;snowSpeeds[i]=.45+Math.random()*.9}
+      const snowGeo=new THREE.BufferGeometry();snowGeo.setAttribute('position',new THREE.BufferAttribute(snowPositions,3));
+      const snowPoints=new THREE.Points(snowGeo,new THREE.PointsMaterial({color:0xffffff,size:.045,transparent:true,opacity:.9}));scene.add(snowPoints);
 
       ornamentGroup=new THREE.Group(); scene.add(ornamentGroup);
 
       const loader=new GLTFLoader();
       window.__letterTemplate=null;
+      const quickTree=new THREE.Group(),quickMat=new THREE.MeshStandardMaterial({color:0x176b43,roughness:.9});
+      [[.78,.82,.72],[.62,.72,1.25],[.43,.62,1.72]].forEach(([r,h,y])=>{const q=new THREE.Mesh(new THREE.ConeGeometry(r,h,10),quickMat);q.position.y=y;quickTree.add(q)});
+      const quickTrunk=new THREE.Mesh(new THREE.CylinderGeometry(.13,.17,.55,8),new THREE.MeshStandardMaterial({color:0x79502f}));quickTrunk.position.y=.28;quickTree.add(quickTrunk);scene.add(quickTree);
       loader.load('./models/letter.glb',(g)=>{window.__letterTemplate=g.scene; try{draw3dOrnaments()}catch(e){}}, undefined, ()=>{});
       loader.load('./models/tree.glb', (gltf)=>{
         const root=gltf.scene;
@@ -306,6 +312,7 @@
           }
         });
         scene.add(root);
+        scene.remove(quickTree);
         window.__treeRoot=root;
         draw3dOrnaments();
         // Christmas surroundings (CC0) around the tree
@@ -361,7 +368,7 @@
         toast('بارگذاری مدل درخت ناموفق بود');
       });
 
-      function animate(){requestAnimationFrame(animate); if(camera.position.y<0.35) camera.position.y=0.35; controls.update(); renderer.render(scene,camera)}
+      function animate(){requestAnimationFrame(animate);if(camera.position.y<.35)camera.position.y=.35;controls.update();const sp=snowGeo.attributes.position.array;for(let i=0;i<snowCount;i++){const k=i*3;sp[k+1]-=snowSpeeds[i]*.016;sp[k]+=Math.sin(performance.now()*.00025+i)*.0008;if(sp[k+1]<-.2){sp[k+1]=9+Math.random()*2;sp[k]=(Math.random()-.5)*18;sp[k+2]=(Math.random()-.5)*16}}snowGeo.attributes.position.needsUpdate=true;renderer.render(scene,camera)}
       animate();
       window.addEventListener('resize',()=>{
         const w2=canvas.clientWidth||canvas.parentElement.clientWidth; const h2=canvas.clientHeight||Math.max(window.innerHeight*0.55,420);
@@ -416,14 +423,14 @@
         const box = new THREE.Box3().setFromObject(model);
         const dim = box.getSize(new THREE.Vector3());
         const maxDim = Math.max(dim.x, dim.y, dim.z) || 1;
-        const s = (size * 2.2) / maxDim;
+        const s = (size * 3.0) / maxDim;
         model.scale.setScalar(s);
         const center = box.getCenter(new THREE.Vector3());
         model.position.sub(center.multiplyScalar(s));
         model.traverse((o)=>{
           if (o.isMesh && o.material) {
             const mats = Array.isArray(o.material) ? o.material : [o.material];
-            mats.forEach((mat)=>{ mat.roughness = 0.82; mat.metalness = 0.05; });
+            mats.forEach((mat)=>{mat.roughness=.48;mat.metalness=.08;if('emissive' in mat){mat.emissive=new THREE.Color(0x263344);mat.emissiveIntensity=.12}});
           }
         });
         group.add(model);
@@ -434,12 +441,12 @@
         );
         group.add(paper);
       }
-      const sealR = detailed ? size * 0.2 : size * 0.16;
+      const sealR = detailed ? size * 0.24 : size * 0.2;
       const seal = new THREE.Mesh(
         new THREE.CircleGeometry(sealR, detailed ? 18 : 10),
         new THREE.MeshStandardMaterial({
-          color: sealColor, emissive: sealColor, emissiveIntensity: 0.75,
-          metalness: 0.4, roughness: 0.3, side: THREE.DoubleSide,
+          color: sealColor, emissive: sealColor, emissiveIntensity: 1.25,
+          metalness: 0.5, roughness: 0.22, side: THREE.DoubleSide,
         })
       );
       seal.position.set(0, 0, size * 0.35);
@@ -472,7 +479,7 @@
       messages.forEach((m)=>{
         const p = ornamentPositionFromId(m.id);
         const sealColor = m.ornament_color || COLORS[hash(m.id) % COLORS.length];
-        const size = 0.045 + p.t * 0.04;
+        const size = 0.075 + p.t * 0.055;
         const detailed = p.t > 0.28;
 
         // Cast inward from outside the tree so every letter sits on the real model surface.
@@ -494,15 +501,15 @@
           ? hit.face.normal.clone().applyNormalMatrix(normalMatrix.getNormalMatrix(hit.object.matrixWorld)).normalize()
           : outward.clone();
         const letter = makeLetterFromModel(size, sealColor, detailed);
-        letter.position.copy(hit.point).addScaledVector(surfaceNormal, 0.006);
-        // Letter artwork faces the viewer on the fixed front axis (+Z), not upward or toward orbit camera.
+        letter.position.copy(hit.point).addScaledVector(surfaceNormal, 0.018);
+        // Front-facing envelope: camera is aligned to +Z so the stamp side faces the viewer.
         letter.rotation.set(0, 0, 0);
         letter.userData.msg = m;
         letter.userData.baseScale = 1;
         letter.userData.surfaceNormal = surfaceNormal.clone();
         ornamentGroup.add(letter);
 
-        const glow = new THREE.PointLight(sealColor, detailed ? 0.32 : 0.2, detailed ? 0.75 : 0.55);
+        const glow = new THREE.PointLight(sealColor, detailed ? 0.75 : 0.55, detailed ? 1.25 : 1.0);
         glow.position.copy(letter.position);
         ornamentGroup.add(glow);
       });

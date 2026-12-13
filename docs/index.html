@@ -525,8 +525,8 @@
       //  - peg along +Z (out toward camera / outward applied in draw)
       //  - string down -Y
       //  - envelope faces +Z (forward)
-      const PEG = Math.max(0.045, Math.min(0.09, pegLen || 0.06));
-      const STRING = 0.025;
+      const PEG = Math.max(0.11, Math.min(0.19, pegLen || 0.14));
+      const STRING = 0.035;
       const group = new THREE.Group();
 
       const peg = new THREE.Mesh(
@@ -718,17 +718,17 @@
           surfaceNormal.normalize();
           if (surfaceNormal.lengthSq() < 0.01) surfaceNormal.copy(dirOut);
 
-          const attach = hit.point.clone().addScaledVector(surfaceNormal, 0.005);
+          const attach = hit.point.clone().addScaledVector(surfaceNormal, 0.008);
           if (placed.some((q) => q.distanceTo(attach) < MIN_DIST)) continue;
 
           const size = 0.065 + tJ * 0.04;
           // Lower on tree => longer peg so letter stays outside denser canopy
-          const pegLen = 0.055 + (1 - heightRatio) * 0.025;
+          const pegLen = 0.13 + (1 - heightRatio) * 0.045;
           const letter = makeLetterFromModel(size, sealColor, pegLen);
           letter.position.copy(attach);
           const outwardFlat = new THREE.Vector3(surfaceNormal.x, 0, surfaceNormal.z).normalize();
           if (outwardFlat.lengthSq() < 0.01) outwardFlat.set(0, 0, 1);
-          letter.rotation.set(0, Math.atan2(outwardFlat.x, outwardFlat.z), 0);
+          letter.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), surfaceNormal);
           letter.userData.msg = m;
           letter.userData.baseScale = 1;
           letter.userData.isLetter = true;
@@ -779,9 +779,9 @@
             const heightRatio = (surfaceHit.point.y - treeBox.min.y) / Math.max(treeSize.y, 0.001);
             surfaceDir.y *= 0.12;
             surfaceDir.normalize();
-            const attach = surfaceHit.point.clone().addScaledVector(surfaceDir, 0.005);
+            const attach = surfaceHit.point.clone().addScaledVector(surfaceDir, 0.008);
             const size = 0.075 + heightRatio * 0.025;
-            const letter = makeLetterFromModel(size, sealColor, 0.06);
+            const letter = makeLetterFromModel(size, sealColor, 0.15);
             letter.position.copy(attach);
             const outwardFlat = new THREE.Vector3(surfaceDir.x, 0, surfaceDir.z).normalize();
             if (outwardFlat.lengthSq() < 0.01) outwardFlat.set(0, 0, 1);

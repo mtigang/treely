@@ -187,7 +187,7 @@ export default {
         const treeId = url.searchParams.get('tree_id') || 'main'
         const row = await env.DB.prepare('SELECT * FROM trees WHERE id = ?').bind(treeId).first()
         const countRow = await env.DB.prepare(
-          `SELECT COUNT(*) AS c FROM messages WHERE tree_id = ? AND status = 'visible'`,
+          `SELECT COUNT(*) AS c FROM messages WHERE tree_id = ?`,
         )
           .bind(treeId)
           .first<{ c: number }>()
@@ -235,9 +235,9 @@ export default {
         let results: Record<string, unknown>[] = []
         if (before) {
           const res = await env.DB.prepare(
-            `SELECT id, tree_id, sender_name, message, created_at, status, ornament_color, ornament_shape
+            `SELECT id, tree_id, sender_name, created_at, status, ornament_color, ornament_shape
              FROM messages
-             WHERE tree_id = ? AND status = 'visible' AND created_at < ?
+             WHERE tree_id = ? AND created_at < ?
              ORDER BY created_at DESC
              LIMIT ?`,
           )
@@ -247,9 +247,9 @@ export default {
         } else if (page > 1) {
           const offset = (page - 1) * limit
           const res = await env.DB.prepare(
-            `SELECT id, tree_id, sender_name, message, created_at, status, ornament_color, ornament_shape
+            `SELECT id, tree_id, sender_name, created_at, status, ornament_color, ornament_shape
              FROM messages
-             WHERE tree_id = ? AND status = 'visible'
+             WHERE tree_id = ?
              ORDER BY created_at DESC
              LIMIT ? OFFSET ?`,
           )
@@ -258,9 +258,9 @@ export default {
           results = (res.results || []) as Record<string, unknown>[]
         } else {
           const res = await env.DB.prepare(
-            `SELECT id, tree_id, sender_name, message, created_at, status, ornament_color, ornament_shape
+            `SELECT id, tree_id, sender_name, created_at, status, ornament_color, ornament_shape
              FROM messages
-             WHERE tree_id = ? AND status = 'visible'
+             WHERE tree_id = ?
              ORDER BY created_at DESC
              LIMIT ?`,
           )

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0a1628" />
-  <title>TREELY | درخت مجازی من</title>
+  <title>درخت آرزوی آ مهتی</title>
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
   <style>
     :root { --bg:#0a1628; --panel:rgba(12,24,44,.78); --border:rgba(212,160,23,.28); --text:#f3f6fb; --muted:#a9b7cb; --accent:#d4a017; font-family:Vazirmatn,system-ui,sans-serif; }
@@ -57,32 +57,42 @@
       100%{transform:translate3d(var(--drift,18px),calc(100% + 100vh),0) rotate(360deg)}
     }
     @media(max-width:900px){.main{grid-template-columns:1fr}.stage{order:-1;min-height:55vh}}
+
+    .stage-actions{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:6;inset-inline-end:auto;top:auto}
+    .stage-actions .primary{padding:12px 22px;font-size:1rem;border-radius:14px;min-width:160px}
+    .board{margin-top:12px;padding:14px 16px}
+    .board h3{margin:0 0 10px;font-size:1rem;color:var(--accent)}
+    .board table{width:100%;border-collapse:collapse;font-size:.92rem}
+    .board th,.board td{padding:8px 10px;text-align:right;border-bottom:1px solid rgba(255,255,255,.08)}
+    .board th{color:var(--muted);font-weight:500}
+    .board tr.author-row{cursor:pointer;transition:background .15s}
+    .board tr.author-row:hover{background:rgba(212,160,23,.12)}
+    .board .empty{color:var(--muted);padding:8px 0}
+    .live-clock{margin-top:12px;text-align:center;color:var(--muted);font-variant-numeric:tabular-nums;font-size:.95rem;letter-spacing:.02em}
+    #viewBody{white-space:pre-wrap;word-break:break-word;max-height:min(55vh,420px);overflow:auto;line-height:1.75}
+    .char-count{color:var(--muted);font-size:.8rem;text-align:left;direction:ltr}
   </style>
 </head>
 <body>
   <div class="app">
     <header class="glass">
-      <div class="brand"><strong>TREELY</strong></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-        <button id="btnMusic">🎵 موسیقی</button>
-        <button class="primary" id="btnAdd">🎄 پیام بگذار</button>
-      </div>
+      <div class="brand"><strong>درخت آرزوی آ مهتی</strong></div>
     </header>
     <div class="main">
-      <aside class="side glass">
-        <div class="brand" style="margin-bottom:12px"><strong>TREELY</strong></div>
-        <div class="stats">
-          <div class="stat"><b id="total">0</b><span>پیام</span></div>
-          <div class="stat"><b id="visible">0</b><span>زیور</span></div>
-        </div>
-        <button class="primary" id="btnAddSide" style="width:100%;margin-top:10px">پیام بگذار</button>
-      </aside>
       <section class="stage glass">
         <canvas id="c3d"></canvas>
         <div class="stage-actions"><button class="primary" id="btnAddStage">🎄 پیام بگذار</button></div>
         <div class="toolbar"><button id="btnMore" style="display:none">پیام‌های بیشتر</button></div>
       </section>
     </div>
+    <section class="board glass">
+      <h3>جدیدترین نامه‌ها</h3>
+      <table>
+        <thead><tr><th>نام</th><th>زمان</th></tr></thead>
+        <tbody id="recentBody"><tr><td colspan="2" class="empty">هنوز نامه‌ای نیست</td></tr></tbody>
+      </table>
+      <div class="live-clock" id="liveClock">—</div>
+    </section>
   <p style="text-align:center;color:var(--muted);font-size:.8rem;margin:4px 0 10px">مدل سه‌بعدی درخت: vinish.dev (CC BY 4.0)</p>
   </div>
 
@@ -90,7 +100,10 @@
     <form class="modal glass" id="addForm">
       <h3>افزودن پیام به درخت</h3>
       <div class="field"><label>نام فرستنده</label><input name="sender" maxlength="40" required placeholder="مثلاً سارا" /></div>
-      <div class="field"><label>متن پیام</label><textarea name="message" rows="4" maxlength="280" required placeholder="پیام گرم خودت را بنویس..."></textarea></div>
+      <div class="field"><label>متن پیام</label>
+        <textarea name="message" id="msgInput" rows="8" maxlength="1000" required placeholder="پیام گرم خودت را بنویس..."></textarea>
+        <div class="char-count"><span id="charCount">0</span>/1000</div>
+      </div>
       <div class="row">
         <button type="button" id="btnCancel">انصراف</button>
         <button class="primary" type="submit" id="btnSubmit">ثبت پیام</button>
@@ -164,10 +177,8 @@
           startChimeLoop();
         }
         musicOn = true;
-        document.getElementById('btnMusic').textContent = '🎵 روشن';
       }catch(e){
         musicOn = false;
-        document.getElementById('btnMusic').textContent = '🎵 خاموش';
         toast('پخش موسیقی ممکن نشد');
       }
     }
@@ -176,7 +187,6 @@
       if(musicTimer){ clearTimeout(musicTimer); musicTimer=null; }
       if(audioCtx){ try{ audioCtx.close(); }catch(e){} audioCtx=null; }
       musicOn = false;
-      document.getElementById('btnMusic').textContent = '🎵 خاموش';
     }
 
 
@@ -224,6 +234,7 @@
         const moreBtn=document.getElementById('btnMore');
         if(moreBtn) moreBtn.style.display = window.__hasMore ? 'inline-flex' : 'none';
         draw3dOrnaments();
+        renderRecentAuthors();
       }catch(e){ toast('خطا در دریافت پیام‌ها') }
     }
 
@@ -628,6 +639,7 @@
     function draw3dOrnaments(){
       if(!ornamentGroup) return;
       while(ornamentGroup.children.length) ornamentGroup.remove(ornamentGroup.children[0]);
+      window.__letterById = {};
       const treeRoot = window.__treeRoot;
       if(!treeRoot) return;
       treeRoot.updateMatrixWorld(true);
@@ -700,7 +712,10 @@
           letter.userData.msg = m;
           letter.userData.baseScale = 1;
           letter.userData.isLetter = true;
+          letter.userData.msgId = m.id;
           ornamentGroup.add(letter);
+          if (!window.__letterById) window.__letterById = {};
+          window.__letterById[m.id] = letter;
           placed.push(attach);
           placedOk = true;
         }
@@ -709,25 +724,103 @@
 
 function openView(m){
       document.getElementById('viewTitle').textContent='پیام از '+m.sender_name;
-      document.getElementById('viewBody').textContent=m.message;
+      const body=document.getElementById('viewBody');
+      body.textContent=m.message || '';
       const d=new Date(m.created_at);
-      document.getElementById('viewDate').textContent=isNaN(d)?m.created_at:new Intl.DateTimeFormat('fa-IR',{dateStyle:'medium',timeStyle:'short'}).format(d);
+      document.getElementById('viewDate').textContent=isNaN(d)?m.created_at:new Intl.DateTimeFormat('en-GB',{dateStyle:'full',timeStyle:'medium'}).format(d);
       document.getElementById('viewModal').classList.add('open');
     }
 
+    function easeInOutCubic(x){ return x<.5 ? 4*x*x*x : 1-Math.pow(-2*x+2,3)/2; }
+
+    function focusLetterById(id){
+      const letter = window.__letterById && window.__letterById[id];
+      if(!letter || !camera || !controls) return false;
+      const target = letter.position.clone();
+      const startCam = camera.position.clone();
+      const startTarget = controls.target.clone();
+      // cinematic offset: in front of letter, slightly above
+      const endTarget = target.clone();
+      const endCam = target.clone().add(new THREE.Vector3(0, 0.35, 1.55));
+      // keep within orbit limits roughly
+      if(endCam.y < 0.5) endCam.y = 0.5;
+      const dur = 2200;
+      const t0 = performance.now();
+      controls.enabled = false;
+      function step(now){
+        const u = Math.min(1, (now - t0) / dur);
+        const e = easeInOutCubic(u);
+        camera.position.lerpVectors(startCam, endCam, e);
+        controls.target.lerpVectors(startTarget, endTarget, e);
+        controls.update();
+        if(u < 1) requestAnimationFrame(step);
+        else {
+          controls.enabled = true;
+          const m = letter.userData.msg;
+          if(m) openView(m);
+        }
+      }
+      requestAnimationFrame(step);
+      return true;
+    }
+
+    function renderRecentAuthors(){
+      const tbody = document.getElementById('recentBody');
+      if(!tbody) return;
+      const list = (messages || []).slice().sort((a,b)=> String(b.created_at).localeCompare(String(a.created_at))).slice(0, 12);
+      if(!list.length){
+        tbody.innerHTML = '<tr><td colspan="2" class="empty">هنوز نامه‌ای نیست</td></tr>';
+        return;
+      }
+      tbody.innerHTML = list.map((m)=>{
+        const d = new Date(m.created_at);
+        const when = isNaN(d) ? '' : new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short'}).format(d);
+        const name = (m.sender_name||'ناشناس').replace(/[<>&]/g,'');
+        return '<tr class="author-row" data-id="'+m.id+'"><td>'+name+'</td><td>'+when+'</td></tr>';
+      }).join('');
+      tbody.querySelectorAll('tr.author-row').forEach((row)=>{
+        row.addEventListener('click',()=>{
+          const id = row.getAttribute('data-id');
+          if(!focusLetterById(id)){
+            const m = messages.find(x=>x.id===id);
+            if(m) openView(m);
+          }
+        });
+      });
+    }
+
+    function tickLiveClock(){
+      const el = document.getElementById('liveClock');
+      if(!el) return;
+      const now = new Date();
+      el.textContent = new Intl.DateTimeFormat('en-GB', {
+        weekday:'long', year:'numeric', month:'long', day:'numeric',
+        hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false
+      }).format(now);
+    }
+    setInterval(tickLiveClock, 1000);
+    tickLiveClock();
+
     const openAdd=()=>document.getElementById('addModal').classList.add('open');
-    document.getElementById('btnAdd').onclick=openAdd;
     const stageAdd=document.getElementById('btnAddStage'); if(stageAdd) stageAdd.onclick=openAdd;
     document.getElementById('btnCancel').onclick=()=>document.getElementById('addModal').classList.remove('open');
     document.getElementById('btnCloseView').onclick=()=>document.getElementById('viewModal').classList.remove('open');
     const moreBtn2=document.getElementById('btnMore'); if(moreBtn2) moreBtn2.onclick=()=>load(false);
-    document.getElementById('btnMusic').onclick=()=>{ musicOn=!musicOn; if(musicOn) startMusic(); else stopMusic(); };
+
+    const msgInput=document.getElementById('msgInput');
+    const charCount=document.getElementById('charCount');
+    if(msgInput && charCount){
+      const sync=()=>{ charCount.textContent = String(msgInput.value.length); };
+      msgInput.addEventListener('input', sync);
+      sync();
+    }
 
     document.getElementById('addForm').onsubmit=async(e)=>{
       e.preventDefault();
       const fd=new FormData(e.target);
       const sender=String(fd.get('sender')||'').trim();
       const message=String(fd.get('message')||'').trim();
+      if(message.length>1000){ toast('حداکثر ۱۰۰۰ نویسه'); return; }
       const btn=document.getElementById('btnSubmit'); btn.disabled=true; btn.textContent='در حال ارسال...';
       try{
         const r=await fetch(API+'/api/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tree_id:'main',sender_name:sender,message})});

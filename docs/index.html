@@ -50,7 +50,7 @@
     <header class="glass">
       <div class="brand"><strong>TREELY</strong><span>امیر — درخت زمستانی من</span></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button id="btnMusic">🎵 موسیقی: روشن</button>
+        <button id="btnMusic">🎵 موسیقی: خاموش</button>
         <button id="btnShare">اشتراک</button>
         <button id="btnFull">تمام‌صفحه</button>
         <button class="primary" id="btnAdd">پیام بگذار</button>
@@ -109,9 +109,9 @@
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
     const API = 'https://treely-api.omidrad1379620.workers.dev';
-    const COLORS = ['#e74c3c','#f1c40f','#3498db','#9b59b6','#e67e22','#1abc9c'];
+    const COLORS = ['#c0392b', '#d4a017', '#2e86de'];
     
-    let musicOn = true;
+    let musicOn = false;
     let audioCtx, musicTimer;
     function playChime(freq, t, dur=0.35){
       if(!audioCtx) return;
@@ -163,15 +163,29 @@
     function toast(t){const el=document.getElementById('toast');el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),3000)}
     function hash(s){let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;return h}
 
-    async function load(){
+    async function load(reset=true){
       try{
-        const r=await fetch(API+'/api/messages?tree_id=main&limit=100');
+        if(reset){ messages=[]; window.__nextCursor=null; }
+        const qs = new URLSearchParams({ tree_id:'main', limit:'40' });
+        if(!reset && window.__nextCursor) qs.set('before', window.__nextCursor);
+        const r=await fetch(API+'/api/messages?'+qs.toString());
+        if(!r.ok){ throw new Error('load_failed'); }
         const d=await r.json();
-        messages=d.messages||[];
+        const batch=d.messages||[];
+        if(reset) messages=batch;
+        else {
+          const seen=new Set(messages.map(x=>x.id));
+          batch.forEach(m=>{ if(!seen.has(m.id)) messages.push(m); });
+        }
+        window.__nextCursor=d.next_cursor||null;
+        window.__hasMore=!!d.has_more;
         document.getElementById('total').textContent=d.total||messages.length;
         document.getElementById('visible').textContent=messages.length;
+        const moreBtn=document.getElementById('btnMore');
+        if(moreBtn) moreBtn.style.display = window.__hasMore ? 'inline-flex' : 'none';
         draw3dOrnaments();
-      }catch(e){toast('خطا در دریافت پیام‌ها')}
+      }catch(e){ toast('خطا در دریافت پیام‌ها') }
+    }catch(e){toast('خطا در دریافت پیام‌ها')}
     }
 
     function draw2d(){
@@ -215,7 +229,7 @@
         <path d="M75 230 Q150 250 225 230" stroke="#f1c40f" stroke-width="2" fill="none" opacity="0.7"/>
         <path d="M65 300 Q150 320 235 300" stroke="#f1c40f" stroke-width="2" fill="none" opacity="0.7"/>`;
       const grads=['url(#ballRed)','url(#ballGold)','url(#ballBlue)'];
-      messages.slice(0,50).forEach((m,i)=>{
+      messages.forEach((m,i)=>{
         const h=hash(m.id);
         const band = i % 4; // layer 0 top .. 3 bottom
         const yBase = [120, 180, 245, 310][band];
@@ -356,24 +370,25 @@
       });
     }
 
-    function ornamentPosition(i, total){
-      const n = Math.max(total, 1);
-      const t = (i + 0.5) / n; // 0 top -> 1 bottom
+    function ornamentPositionFromId(id){
+      const h = hash(String(id));
+      // deterministic cone placement independent of list order
+      const t = ((h % 1000) / 1000); // 0..1
       const y = 0.55 + t * 2.55;
       const radius = 0.18 + t * 1.05;
-      const turns = 4.2;
-      const angle = i * (Math.PI * 2 * turns / Math.max(n, 8));
+      const angle = ((h >>> 8) % 360) * (Math.PI / 180);
       const r = radius * 0.96;
       return { x: Math.cos(angle) * r, y, z: Math.sin(angle) * r, t };
+    };
     }
 
     function draw3dOrnaments(){
       if(!ornamentGroup) return;
       while(ornamentGroup.children.length) ornamentGroup.remove(ornamentGroup.children[0]);
-      const list = messages.slice(0, 70);
+      const list = messages;
       list.forEach((m,i)=>{
-        const p = ornamentPosition(i, list.length);
-        const color = COLORS[i % 3]; // even red/gold/blue by index
+        const p = ornamentPositionFromId(m.id);
+        const color = m.ornament_color || COLORS[hash(m.id) % COLORS.length];
         const size = 0.045 + p.t * 0.045; // smaller near tip
         const mat = new THREE.MeshStandardMaterial({
           color,
@@ -448,10 +463,9 @@
       finally{ btn.disabled=false; btn.textContent='ثبت پیام' }
     };
 
-    const unlock=()=>{ musicOn=true; startMusic(); window.removeEventListener('pointerdown', unlock); };
-    window.addEventListener('pointerdown', unlock, {once:true});
+    // Music starts only on explicit user button press (browser policy + privacy).
     try{ init3d(); }catch(e){ toast('WebGL در دسترس نیست'); }
-    load();
+    load(true);
   </script>
 </body>
 </html>

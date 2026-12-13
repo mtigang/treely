@@ -342,7 +342,7 @@
         toast('بارگذاری مدل درخت ناموفق بود');
       });
 
-      function animate(){requestAnimationFrame(animate); if(camera.position.y<0.35) camera.position.y=0.35; controls.update(); renderer.render(scene,camera)}
+      function animate(){requestAnimationFrame(animate); if(camera.position.y<0.35) camera.position.y=0.35; controls.update(); ornamentGroup.children.forEach((o)=>{if(o.userData && o.userData.msg) o.lookAt(camera.position)}); renderer.render(scene,camera)}
       animate();
       window.addEventListener('resize',()=>{
         const w2=canvas.clientWidth||canvas.parentElement.clientWidth; const h2=canvas.clientHeight||Math.max(window.innerHeight*0.55,420);
@@ -471,9 +471,7 @@
 
         const hit = hits[0];
         const surfaceNormal = hit.face
-          ? normalMatrix.getNormalMatrix(hit.object.matrixWorld).multiplyVector3
-            ? hit.face.normal.clone().applyMatrix3(normalMatrix.getNormalMatrix(hit.object.matrixWorld)).normalize()
-            : outward.clone()
+          ? hit.face.normal.clone().applyNormalMatrix(normalMatrix.getNormalMatrix(hit.object.matrixWorld)).normalize()
           : outward.clone();
         const letter = makeLetterFromModel(size, sealColor, detailed);
         letter.position.copy(hit.point).addScaledVector(surfaceNormal, 0.018);

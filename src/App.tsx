@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Maximize2, MessageCirclePlus, Music2, Music4, Share2, Trees } from 'lucide-react'
 import { treeConfig, type TreeMessage } from './config/tree'
 import { createMessage, fetchMessages } from './api'
@@ -7,6 +7,8 @@ import { Tree2D } from './components/Tree2D'
 import { Tree3D } from './components/Tree3D'
 import { AddMessageModal, MessageModal } from './components/Modals'
 
+const TREE_MUSIC_URL = 'https://raw.githubusercontent.com/mtigang/treely/main/Last%20Christmas%20%20%20Wham%21.m4a'
+
 export default function App() {
   const [messages, setMessages] = useState<TreeMessage[]>([])
   const [total, setTotal] = useState(0)
@@ -14,6 +16,7 @@ export default function App() {
   const [mode, setMode] = useState<'3d' | '2d'>('3d')
   const [webglOk, setWebglOk] = useState(true)
   const [musicOn, setMusicOn] = useState(false)
+  const audioRef = useRef<HTMLAudioElement | null>(null)
   const [selected, setSelected] = useState<TreeMessage | null>(null)
   const [addOpen, setAddOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -40,6 +43,36 @@ export default function App() {
   useEffect(() => {
     load()
   }, [load])
+
+  useEffect(() => {
+    const audio = new Audio(TREE_MUSIC_URL)
+    audio.preload = 'auto'
+    audio.loop = true
+    audio.volume = 0.55
+    audioRef.current = audio
+
+    const startAtTree = () => {
+      audio.currentTime = 18
+      audio.play().then(() => setMusicOn(true)).catch(() => setMusicOn(false))
+    }
+    audio.addEventListener('loadedmetadata', startAtTree, { once: true })
+    return () => {
+      audio.pause()
+      audio.removeEventListener('loadedmetadata', startAtTree)
+      audioRef.current = null
+    }
+  }, [])
+
+  useEffect(() => {
+    const audio = audioRef.current
+    if (!audio) return
+    if (musicOn) {
+      if (audio.currentTime < 18) audio.currentTime = 18
+      audio.play().catch(() => setMusicOn(false))
+    } else {
+      audio.pause()
+    }
+  }, [musicOn])
 
   useEffect(() => {
     try {
@@ -111,7 +144,7 @@ export default function App() {
           </span>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button className="icon-btn" onClick={() => setMusicOn((v) => !v)} title="موسیقی">
+          <button className="icon-btn" onClick={() => setMusicOn((v) => !v)} title={musicOn ? "توقف موسیقی" : "پخش موسیقی"}>
             {musicOn ? <Music2 size={18} /> : <Music4 size={18} />}
           </button>
           <button className="icon-btn" onClick={share} title="اشتراک">

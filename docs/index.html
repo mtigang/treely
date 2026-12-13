@@ -487,14 +487,9 @@
         if(!letterMeshes.length) return null;
         const letterHits = raycaster.intersectObjects(letterMeshes, false);
         if(!letterHits.length) return null;
-        // Occlusion: if tree is closer than the letter, ignore
-        const treeRoot = window.__treeRoot;
-        if(treeRoot){
-          const treeHits = raycaster.intersectObject(treeRoot, true);
-          if(treeHits.length && treeHits[0].distance < letterHits[0].distance - 0.002){
-            return null;
-          }
-        }
+        // Letters are deliberately mounted among the branches. Do not let
+        // the tree's overlapping foliage/shadow geometry cancel their hit area.
+        // The envelope itself is the explicit interaction target.
         return findLetterRoot(letterHits[0].object);
       }
       let hovered=null;

@@ -9,7 +9,7 @@ const ALLOWED_ORIGINS = [
 ]
 
 // Canonical ornament palette (server is source of truth)
-const COLORS = ['#c0392b', '#d4a017', '#2e86de']
+const COLORS = ['#c0392b', '#d4a017', '#2e86de', '#2f855a', '#8b5cf6']
 const SHAPES = ['sphere', 'bauble', 'diamond']
 
 const MAX_NAME = 40
@@ -287,7 +287,7 @@ export default {
           return json({ error: 'حجم درخواست بیش از حد مجاز است' }, 413, origin)
         }
 
-        let body: { tree_id?: string; sender_name?: string; message?: string } | null = null
+        let body: { tree_id?: string; sender_name?: string; message?: string; ornament_color?: string } | null = null
         try {
           body = JSON.parse(raw)
         } catch {
@@ -330,7 +330,8 @@ export default {
         }
 
         const id = crypto.randomUUID()
-        const color = pickFromId(id, COLORS)
+        const requestedColor = String(body.ornament_color || '').toLowerCase()
+        const color = COLORS.includes(requestedColor) ? requestedColor : pickFromId(id, COLORS)
         const shape = pickFromId(id, SHAPES)
         const createdAt = new Date().toISOString()
         const ua = request.headers.get('User-Agent') || ''

@@ -503,7 +503,7 @@
         const obj=pickVisibleLetter(ev);
         if(obj && obj.userData.msg){
           ev.preventDefault();
-          focusLetterById(obj.userData.msgId);
+          focusLetterById(obj.userData.msgId, true);
         }
         // clicks on tree / empty space do nothing
       });
@@ -755,7 +755,7 @@ function openView(m){
 
     function easeInOutCubic(x){ return x<.5 ? 4*x*x*x : 1-Math.pow(-2*x+2,3)/2; }
 
-    function focusLetterById(id){
+    function focusLetterById(id, openContent = false){
       const letter = window.__letterById && window.__letterById[id];
       if(!letter || !camera || !controls) return false;
       const target = letter.position.clone();
@@ -781,6 +781,10 @@ function openView(m){
         else {
           controls.enabled = true;
           controls.minDistance = previousMinDistance;
+          if(openContent){
+            const message = (messages || []).find(item => String(item.id) === String(id));
+            if(message) openView(message);
+          }
         }
       }
       requestAnimationFrame(step);

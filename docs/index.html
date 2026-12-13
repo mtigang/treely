@@ -115,37 +115,27 @@
     const COLORS = ['#c0392b', '#d4a017', '#2e86de'];
     
     let musicOn = false;
-    let audioCtx, musicTimer;
-    function playChime(freq, t, dur=0.35){
-      if(!audioCtx) return;
-      const o=audioCtx.createOscillator();
-      const g=audioCtx.createGain();
-      o.type='triangle';
-      o.frequency.value=freq;
-      g.gain.setValueAtTime(0.0001,t);
-      g.gain.exponentialRampToValueAtTime(0.08,t+0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
-      o.connect(g); g.connect(audioCtx.destination);
-      o.start(t); o.stop(t+dur+0.02);
-    }
-    function startMusic(){
-      if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
-      if(audioCtx.state==='suspended') audioCtx.resume();
-      stopMusic();
-      const melody=[523.25,659.25,783.99,1046.5,783.99,659.25,587.33,523.25,659.25,783.99,659.25,523.25];
-      const loop=()=>{
-        if(!musicOn) return;
-        const now=audioCtx.currentTime;
-        melody.forEach((f,i)=>playChime(f, now+i*0.42, 0.38));
-        musicTimer=setTimeout(loop, melody.length*420);
-      };
-      loop();
-      document.getElementById('btnMusic').textContent='🎵 موسیقی: روشن';
+    const musicAudio = new Audio('./music.mp3');
+    musicAudio.preload = 'auto';
+    musicAudio.loop = true;
+    musicAudio.volume = 0.55;
+
+    async function startMusic(){
+      try{
+        if(musicAudio.currentTime < 18) musicAudio.currentTime = 18;
+        await musicAudio.play();
+        musicOn = true;
+        document.getElementById('btnMusic').textContent='🎵 موسیقی: روشن';
+      }catch(e){
+        musicOn = false;
+        document.getElementById('btnMusic').textContent='🎵 موسیقی: خاموش';
+        toast('فایل موسیقی پیدا نشد یا پخش نشد');
+      }
     }
     function stopMusic(){
-      if(musicTimer) clearTimeout(musicTimer);
-      musicTimer=null;
-      const b=document.getElementById('btnMusic'); if(b) b.textContent='🎵 موسیقی: خاموش';
+      musicAudio.pause();
+      const b=document.getElementById('btnMusic');
+      if(b) b.textContent='🎵 موسیقی: خاموش';
     }
 
     let messages = [];

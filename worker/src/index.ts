@@ -1,5 +1,6 @@
 export interface Env {
   DB: D1Database
+  ADMIN_TOKEN: string
 }
 
 const ALLOWED_ORIGINS = [
@@ -28,7 +29,7 @@ function corsHeaders(origin: string | null): HeadersInit {
   return {
     'Access-Control-Allow-Origin': allow,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
   }
@@ -42,6 +43,11 @@ function json(data: unknown, status = 200, origin: string | null = null) {
       ...corsHeaders(origin),
     },
   })
+}
+
+function isOwner(request: Request, env: Env): boolean {
+  const authorization = request.headers.get('Authorization') || ''
+  return Boolean(env.ADMIN_TOKEN) && authorization === `Bearer ${env.ADMIN_TOKEN}`
 }
 
 function clientIp(request: Request): string {
@@ -196,6 +202,17 @@ export default {
         )
       }
 
+      if (url.pathname === '/api/owner/messages' && request.method === 'GET') {
+        if (!isOwner(request, env)) {
+          return json({ error: 'دسترسی غیرمجاز' }, 401, origin)
+        }
+        const res = await env.DB.prepare(
+          `SELECT id, tree_id, sender_name, message, created_at, status, ornament_color, ornament_shape
+           FROM messages ORDER BY created_at DESC LIMIT 300`,
+        ).all()
+        return json({ messages: res.results || [] }, 200, origin)
+      }
+
       if (url.pathname === '/api/messages' && request.method === 'GET') {
         const ip = clientIp(request)
         const rl = await rateLimitDurable(env, `get:${ip}`, GET_LIMIT, GET_WINDOW_MS, true)
@@ -339,7 +356,7 @@ export default {
 
         await env.DB.prepare(
           `INSERT INTO messages (id, tree_id, sender_name, message, created_at, status, ornament_color, ornament_shape, client_ip, user_agent, device_info)
-           VALUES (?, ?, ?, ?, ?, 'visible', ?, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, 'hidden', ?, ?, ?, ?, ?)`,
         )
           .bind(
             id,
@@ -373,7 +390,7 @@ export default {
               sender_name: sender,
               message,
               created_at: createdAt,
-              status: 'visible',
+              status: 'hidden',
               ornament_color: color,
               ornament_shape: shape,
             },

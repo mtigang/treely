@@ -310,10 +310,12 @@
       camera.position.set(0, 2.25, 5.6);
       controls=new OrbitControls(camera,renderer.domElement);
       controls.enablePan=false; controls.minDistance=3.2; controls.maxDistance=7.5; controls.target.set(0,1.35,0); controls.minPolarAngle=0.25; controls.maxPolarAngle=Math.PI/2.05; controls.update();
-      scene.add(new THREE.AmbientLight(0xc5d8ef,0.7));
-      const key=new THREE.DirectionalLight(0xfff1d6,1.35); key.position.set(3,6,2); scene.add(key);
-      const rim=new THREE.PointLight(0x7ec8ff,0.7,12); rim.position.set(-2.5,2.2,2.5); scene.add(rim);
-      const warm=new THREE.PointLight(0xffb347,0.55,10); warm.position.set(1.5,0.5,-1.5); scene.add(warm);
+      scene.add(new THREE.AmbientLight(0xd0e4ff,0.85));
+      const key=new THREE.DirectionalLight(0xfff1d6,1.15); key.position.set(3,6,2); scene.add(key);
+      const fill=new THREE.DirectionalLight(0xb7d4ff,0.35); fill.position.set(-2,3,-1); scene.add(fill);
+      const rim=new THREE.PointLight(0x9fd0ff,0.95,14); rim.position.set(-2.5,2.4,2.5); scene.add(rim);
+      const warm=new THREE.PointLight(0xffc56a,0.85,12); warm.position.set(1.5,1.2,-1.2); scene.add(warm);
+      const treeGlow=new THREE.PointLight(0xffe09a,1.1,6); treeGlow.position.set(0,1.8,0.6); scene.add(treeGlow);
       // deep frozen ground under snow layer
       const ground=new THREE.Mesh(new THREE.PlaneGeometry(80,80),new THREE.MeshStandardMaterial({color:0xf0f6fc,roughness:1}));
       ground.rotation.x=-Math.PI/2; ground.position.y=-0.035; scene.add(ground);
@@ -485,87 +487,97 @@
     }
 
     function makeLetterFromModel(size, sealColor){
-      // Hierarchy:
-      // root at branch attach point
-      //  - peg (sticks OUT of tree ~3cm)
-      //  - string hangs down ~3cm from peg tip
-      //  - envelope at end of string (ONLY envelope meshes are clickable)
-      const PEG = 0.09;      // ~3cm outward
-      const STRING = 0.09;   // ~3cm hang
+      // Local layout (world axes after root is only translated, NOT yawed to the side):
+      //  - peg along +Z (out toward camera / outward applied in draw)
+      //  - string down -Y
+      //  - envelope faces +Z (forward)
+      const PEG = 0.09;
+      const STRING = 0.09;
       const group = new THREE.Group();
 
-      // Peg / twig sticking out of the tree
       const peg = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.008, 0.011, PEG, 6),
+        new THREE.CylinderGeometry(0.007, 0.01, PEG, 6),
         new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.85, metalness: 0.05 })
       );
-      peg.rotation.z = Math.PI / 2; // along +X local; we orient group so +X = outward
-      peg.position.x = PEG / 2;
+      peg.rotation.x = Math.PI / 2; // cylinder along +Z
+      peg.position.z = PEG / 2;
       peg.userData.letterHit = false;
       group.add(peg);
 
-      // Small gold ring at peg tip
       const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(0.012, 0.003, 6, 10),
-        new THREE.MeshStandardMaterial({ color: 0xd4a017, metalness: 0.75, roughness: 0.25 })
+        new THREE.TorusGeometry(0.011, 0.0028, 6, 12),
+        new THREE.MeshStandardMaterial({ color: 0xd4a017, metalness: 0.8, roughness: 0.22, emissive: 0xd4a017, emissiveIntensity: 0.25 })
       );
-      ring.position.x = PEG;
-      ring.rotation.y = Math.PI / 2;
+      ring.position.z = PEG;
       ring.userData.letterHit = false;
       group.add(ring);
 
-      // String hanging down from peg tip
       const strGeo = new THREE.BufferGeometry().setFromPoints([
-        new THREE.Vector3(PEG, 0, 0),
-        new THREE.Vector3(PEG, -STRING, 0)
+        new THREE.Vector3(0, 0, PEG),
+        new THREE.Vector3(0, -STRING, PEG)
       ]);
-      const str = new THREE.Line(strGeo, new THREE.LineBasicMaterial({ color: 0xdde3ec, transparent: true, opacity: 0.9 }));
+      const str = new THREE.Line(strGeo, new THREE.LineBasicMaterial({ color: 0xe8eef6, transparent: true, opacity: 0.95 }));
       str.userData.letterHit = false;
       group.add(str);
 
-      // Envelope (hangs at end of string) — only these meshes open the message
       const env = new THREE.Group();
-      env.position.set(PEG, -STRING - size * 0.48, 0);
-      const fw = size * 1.25, fh = size * 0.88, depth = Math.max(0.01, size * 0.05);
+      env.position.set(0, -STRING - size * 0.46, PEG);
+      const fw = size * 1.28, fh = size * 0.9, depth = Math.max(0.012, size * 0.05);
+
       const body = new THREE.Mesh(
         new THREE.BoxGeometry(fw, fh, depth),
-        new THREE.MeshStandardMaterial({ color: 0xfff6e8, roughness: 0.55, metalness: 0.03, emissive: 0x1a140c, emissiveIntensity: 0.05 })
+        new THREE.MeshStandardMaterial({
+          color: 0xfff7ea, roughness: 0.48, metalness: 0.04,
+          emissive: 0xffe2a8, emissiveIntensity: 0.22
+        })
       );
       body.userData.letterHit = true;
       env.add(body);
+
       const face = new THREE.Mesh(
         new THREE.PlaneGeometry(fw * 0.94, fh * 0.9),
-        new THREE.MeshStandardMaterial({ color: 0xfffaf0, roughness: 0.7, metalness: 0.02 })
+        new THREE.MeshStandardMaterial({
+          color: 0xfffaf2, roughness: 0.62, metalness: 0.02,
+          emissive: 0xfff0d0, emissiveIntensity: 0.18
+        })
       );
       face.position.z = depth * 0.52 + 0.001;
       face.userData.letterHit = true;
       env.add(face);
+
       const stamp = new THREE.Mesh(
-        new THREE.BoxGeometry(size * 0.32, size * 0.24, size * 0.015),
-        new THREE.MeshStandardMaterial({ color: sealColor, emissive: sealColor, emissiveIntensity: 0.55, roughness: 0.35, metalness: 0.15 })
+        new THREE.BoxGeometry(size * 0.34, size * 0.26, size * 0.016),
+        new THREE.MeshStandardMaterial({
+          color: sealColor, emissive: sealColor, emissiveIntensity: 0.95,
+          roughness: 0.3, metalness: 0.2
+        })
       );
       stamp.position.set(fw * 0.26, fh * 0.2, depth * 0.58);
       stamp.userData.letterHit = true;
       env.add(stamp);
+
       const seal = new THREE.Mesh(
-        new THREE.CircleGeometry(size * 0.09, 14),
-        new THREE.MeshStandardMaterial({ color: sealColor, emissive: sealColor, emissiveIntensity: 0.85, metalness: 0.4, roughness: 0.25, side: THREE.DoubleSide })
+        new THREE.CircleGeometry(size * 0.095, 16),
+        new THREE.MeshStandardMaterial({
+          color: sealColor, emissive: sealColor, emissiveIntensity: 1.15,
+          metalness: 0.45, roughness: 0.22, side: THREE.DoubleSide
+        })
       );
-      seal.position.set(-fw * 0.16, -fh * 0.1, depth * 0.6);
+      seal.position.set(-fw * 0.16, -fh * 0.1, depth * 0.62);
       seal.userData.letterHit = true;
       env.add(seal);
+
       const foldGeo = new THREE.BufferGeometry().setFromPoints([
         new THREE.Vector3(-fw * 0.42, fh * 0.34, depth * 0.55),
         new THREE.Vector3(0, -fh * 0.04, depth * 0.55),
         new THREE.Vector3(fw * 0.42, fh * 0.34, depth * 0.55)
       ]);
-      const fold = new THREE.Line(foldGeo, new THREE.LineBasicMaterial({ color: 0xc9ad7d, transparent: true, opacity: 0.85 }));
+      const fold = new THREE.Line(foldGeo, new THREE.LineBasicMaterial({ color: 0xc9ad7d, transparent: true, opacity: 0.9 }));
       fold.userData.letterHit = false;
       env.add(fold);
-      group.add(env);
 
+      group.add(env);
       group.userData.pegLen = PEG;
-      group.userData.stringLen = STRING;
       return group;
     }
 
@@ -608,31 +620,33 @@
           ? hit.face.normal.clone().applyNormalMatrix(normalMatrix.getNormalMatrix(hit.object.matrixWorld)).normalize()
           : dirOut.clone();
         if (surfaceNormal.dot(dirOut) < 0) surfaceNormal.negate();
-        // Flatten normal mostly horizontal so peg sticks out sideways
-        surfaceNormal.y *= 0.15;
+        surfaceNormal.y *= 0.12;
         surfaceNormal.normalize();
         if (surfaceNormal.lengthSq() < 0.01) surfaceNormal.copy(dirOut);
 
         const letter = makeLetterFromModel(size, sealColor);
-        // Attach at surface; local +X of letter group points outward along surfaceNormal
-        const attach = hit.point.clone().addScaledVector(surfaceNormal, 0.01);
+        const attach = hit.point.clone().addScaledVector(surfaceNormal, 0.012);
         letter.position.copy(attach);
-        // Orient: local +X -> outward normal, local +Y -> world up
-        const outward = surfaceNormal.clone();
-        const up = new THREE.Vector3(0, 1, 0);
-        const m4 = new THREE.Matrix4();
-        // lookAlong X: use basis (outward, up, side)
-        const zAxis = new THREE.Vector3().crossVectors(outward, up);
-        if (zAxis.lengthSq() < 1e-6) zAxis.set(0, 0, 1);
-        zAxis.normalize();
-        const yAxis = new THREE.Vector3().crossVectors(zAxis, outward).normalize();
-        m4.makeBasis(outward, yAxis, zAxis);
-        letter.quaternion.setFromRotationMatrix(m4);
+
+        // IMPORTANT: keep letters upright and facing the camera (+Z).
+        // Peg in model is along local +Z; rotate only around Y so peg points outward horizontally.
+        const outwardFlat = new THREE.Vector3(surfaceNormal.x, 0, surfaceNormal.z).normalize();
+        if (outwardFlat.lengthSq() < 0.01) outwardFlat.set(0, 0, 1);
+        const yaw = Math.atan2(outwardFlat.x, outwardFlat.z); // 0 => +Z forward
+        letter.rotation.set(0, yaw, 0);
 
         letter.userData.msg = m;
         letter.userData.baseScale = 1;
         letter.userData.isLetter = true;
         ornamentGroup.add(letter);
+
+        // Extra glow on the letter itself
+        const glow = new THREE.PointLight(sealColor, 0.85, 0.7);
+        glow.position.copy(letter.position);
+        glow.position.y -= 0.05;
+        glow.position.addScaledVector(outwardFlat, 0.08);
+        glow.userData.letterHit = false;
+        ornamentGroup.add(glow);
       });
     }
 

@@ -40,10 +40,10 @@
     g.orn-group:hover, g.orn-group.selected { filter: drop-shadow(0 0 6px rgba(255,220,140,.85)); }
     g.orn-group:hover { transform: scale(1.18); }
     g.orn-group.selected { transform: scale(1.22); }
-    .flake{position:fixed;top:-12px;color:#dce9f7;text-shadow:0 0 4px rgba(200,220,255,.45);animation:fall linear infinite;pointer-events:none;z-index:1;line-height:1;user-select:none;opacity:.75}
+    .flake{position:absolute;top:-12px;color:#dce9f7;text-shadow:0 0 4px rgba(200,220,255,.45);animation:fall linear infinite;pointer-events:none;z-index:4;line-height:1;user-select:none;opacity:.75}
     @keyframes fall{
       0%{transform:translate3d(0,0,0) rotate(0deg)}
-      100%{transform:translate3d(var(--drift,18px),110vh,0) rotate(360deg)}
+      100%{transform:translate3d(var(--drift,18px),calc(100% + 100vh),0) rotate(360deg)}
     }
     @media(max-width:900px){.main{grid-template-columns:1fr}.stage{order:-1;min-height:55vh}}
   </style>
@@ -153,6 +153,7 @@
     let scene, camera, renderer, controls, ornamentGroup;
 
     const SNOW_CHARS=['❄','❅','❆','✻','✼'];
+    const snowStage=document.querySelector('.stage');
     for (let i=0;i<55;i++){
       const f=document.createElement('span');
       f.className='flake';
@@ -164,7 +165,7 @@
       f.style.animationDuration=(9+Math.random()*14)+'s';
       f.style.animationDelay=(-Math.random()*12)+'s';
       f.style.setProperty('--drift', ((Math.random()*70)-35)+'px');
-      document.body.appendChild(f);
+      snowStage.appendChild(f);
     }
 
     function toast(t){const el=document.getElementById('toast');el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),3000)}
@@ -370,11 +371,7 @@
         toast('بارگذاری مدل درخت ناموفق بود');
       });
 
-      function animate(){requestAnimationFrame(animate); if(camera.position.y<0.35) camera.position.y=0.35; controls.update(); ornamentGroup.children.forEach((o)=>{
-          if(o.userData && o.userData.msg){
-            o.quaternion.copy(camera.quaternion); // always face camera
-          }
-        }); renderer.render(scene,camera)}
+      function animate(){requestAnimationFrame(animate); if(camera.position.y<0.35) camera.position.y=0.35; controls.update(); renderer.render(scene,camera)}
       animate();
       window.addEventListener('resize',()=>{
         const w2=canvas.clientWidth||canvas.parentElement.clientWidth; const h2=canvas.clientHeight||Math.max(window.innerHeight*0.55,420);
@@ -489,12 +486,15 @@
         const detailed = p.t > 0.28;
 
         // Cast inward from outside the tree so every letter sits on the real model surface.
-        outward.set(Math.cos(((hash(String(m.id)) >>> 8) % 360) * Math.PI / 180), 0,
-          Math.sin(((hash(String(m.id)) >>> 8) % 360) * Math.PI / 180));
+        // Keep every letter on the tree's front (+Z) side, with a natural spread across X.
+        outward.set(0, 0, 1);
         const y = THREE.MathUtils.clamp(p.y, treeBox.min.y + 0.12, treeBox.max.y - 0.12);
+        const heightRatio = (y - treeBox.min.y) / Math.max(treeSize.y, 0.001);
+        const spread = treeSize.x * 0.42 * (1 - heightRatio * 0.82);
+        const x = treeCenter.x + (((hash(String(m.id)) % 1000) / 999) * 2 - 1) * spread;
         const reach = Math.max(treeSize.x, treeSize.z) * 1.15 + 0.35;
-        origin.copy(treeCenter).setY(y).addScaledVector(outward, reach);
-        inward.copy(outward).negate();
+        origin.set(x, y, treeBox.max.z + reach);
+        inward.set(0, 0, -1);
         raycaster.set(origin, inward);
         const hits = raycaster.intersectObject(treeRoot, true);
         if(!hits.length) return;
@@ -505,7 +505,8 @@
           : outward.clone();
         const letter = makeLetterFromModel(size, sealColor, detailed);
         letter.position.copy(hit.point).addScaledVector(surfaceNormal, 0.006);
-        letter.lookAt(letter.position.clone().add(surfaceNormal));
+        // Letter artwork faces the viewer on the fixed front axis (+Z), not upward or toward orbit camera.
+        letter.rotation.set(0, 0, 0);
         letter.userData.msg = m;
         letter.userData.baseScale = 1;
         letter.userData.surfaceNormal = surfaceNormal.clone();

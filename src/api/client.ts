@@ -50,7 +50,7 @@ export async function fetchConfig(): Promise<TreeConfigResponse> {
   return request(`/api/config?tree_id=${encodeURIComponent(treeConfig.treeId)}`);
 }
 
-export async function fetchMessages(limit = 80, offset = 0): Promise<{ messages: Message[]; total: number }> {
+export async function fetchMessages(limit = 50, offset = 0): Promise<{ messages: Message[]; total: number }> {
   return request(
     `/api/messages?tree_id=${encodeURIComponent(treeConfig.treeId)}&limit=${limit}&offset=${offset}`
   );

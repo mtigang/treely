@@ -18,13 +18,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return data as T
 }
 
-export async function fetchMessages(page = 1, limit = 100) {
+export async function fetchMessages(page = 1, limit = 50) {
+  const safeLimit = Math.min(50, Math.max(1, limit))
   return request<{
     messages: TreeMessage[]
     total: number
     page: number
     limit: number
-  }>(`/api/messages?tree_id=${encodeURIComponent(treeConfig.treeId)}&page=${page}&limit=${limit}`)
+  }>(`/api/messages?tree_id=${encodeURIComponent(treeConfig.treeId)}&page=${page}&limit=${safeLimit}`)
 }
 
 export async function createMessage(sender_name: string, message: string) {

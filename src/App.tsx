@@ -30,7 +30,7 @@ export default function App() {
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const data = await fetchMessages(1, 120)
+      const data = await fetchMessages(1, 50)
       setMessages(data.messages || [])
       setTotal(data.total || (data.messages || []).length)
     } catch (e) {

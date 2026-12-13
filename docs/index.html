@@ -525,7 +525,7 @@
       //  - peg along +Z (out toward camera / outward applied in draw)
       //  - string down -Y
       //  - envelope faces +Z (forward)
-      const PEG = Math.max(0.11, Math.min(0.19, pegLen || 0.14));
+      const PEG = Math.max(0.05, Math.min(0.30, pegLen || 0.12));
       const STRING = 0.035;
       const group = new THREE.Group();
 
@@ -562,26 +562,10 @@
       const accent = new THREE.Color(theme.accent);
       const paperEmissive = new THREE.Color(theme.glow);
 
-      // Soft colored aura behind each envelope (independent of scene lights/fog)
-      const aura = new THREE.Mesh(
-        new THREE.CircleGeometry(Math.max(fw, fh) * 0.72, 24),
-        new THREE.MeshBasicMaterial({
-          color: accent,
-          transparent: true,
-          opacity: 0.42,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-          fog: false,
-          side: THREE.DoubleSide,
-        })
-      );
-      aura.position.z = -0.015;
-      aura.userData.letterHit = false;
-      env.add(aura);
-
+      // Clean envelope lighting (no colored backdrop plate)
       const bodyMat = new THREE.MeshStandardMaterial({
-        color: theme.paper, roughness: 0.4, metalness: 0.04,
-        emissive: paperEmissive, emissiveIntensity: 0.7,
+        color: theme.paper || 0xfff8ee, roughness: 0.45, metalness: 0.03,
+        emissive: paperEmissive, emissiveIntensity: 0.32,
       });
       bodyMat.fog = false;
       const body = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, depth), bodyMat);
@@ -589,8 +573,8 @@
       env.add(body);
 
       const faceMat = new THREE.MeshStandardMaterial({
-        color: theme.face, roughness: 0.5, metalness: 0.02,
-        emissive: paperEmissive, emissiveIntensity: 0.55,
+        color: 0xfffdf8, roughness: 0.5, metalness: 0.02,
+        emissive: paperEmissive, emissiveIntensity: 0.24,
       });
       faceMat.fog = false;
       const face = new THREE.Mesh(new THREE.PlaneGeometry(fw * 0.94, fh * 0.9), faceMat);
@@ -598,51 +582,30 @@
       face.userData.letterHit = true;
       env.add(face);
 
-      // Bright paper wash — always visible
-      const glowFace = new THREE.Mesh(
-        new THREE.PlaneGeometry(fw * 0.94, fh * 0.9),
-        new THREE.MeshBasicMaterial({
-          color: theme.glow, transparent: true, opacity: 0.42, fog: false,
-        })
+      // Small paper glint only
+      const glint = new THREE.Mesh(
+        new THREE.CircleGeometry(size * 0.065, 10),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, fog: false })
       );
-      glowFace.position.z = depth * 0.53 + 0.001;
-      glowFace.userData.letterHit = true;
-      env.add(glowFace);
+      glint.position.set(-fw * 0.28, fh * 0.28, depth * 0.55);
+      glint.userData.letterHit = false;
+      env.add(glint);
 
-      const stampMat = new THREE.MeshBasicMaterial({ color: accent, fog: false });
-      const stamp = new THREE.Mesh(new THREE.BoxGeometry(size * 0.34, size * 0.26, size * 0.016), stampMat);
+      const stamp = new THREE.Mesh(
+        new THREE.BoxGeometry(size * 0.34, size * 0.26, size * 0.016),
+        new THREE.MeshBasicMaterial({ color: accent, fog: false })
+      );
       stamp.position.set(fw * 0.26, fh * 0.2, depth * 0.58);
       stamp.userData.letterHit = true;
       env.add(stamp);
 
-      // Stamp glow ring
-      const stampGlow = new THREE.Mesh(
-        new THREE.CircleGeometry(size * 0.28, 16),
-        new THREE.MeshBasicMaterial({
-          color: accent, transparent: true, opacity: 0.55,
-          blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide,
-        })
+      const seal = new THREE.Mesh(
+        new THREE.CircleGeometry(size * 0.095, 16),
+        new THREE.MeshBasicMaterial({ color: accent, side: THREE.DoubleSide, fog: false })
       );
-      stampGlow.position.set(fw * 0.26, fh * 0.2, depth * 0.56);
-      stampGlow.userData.letterHit = false;
-      env.add(stampGlow);
-
-      const sealMat = new THREE.MeshBasicMaterial({ color: accent, side: THREE.DoubleSide, fog: false });
-      const seal = new THREE.Mesh(new THREE.CircleGeometry(size * 0.095, 16), sealMat);
       seal.position.set(-fw * 0.16, -fh * 0.1, depth * 0.62);
       seal.userData.letterHit = true;
       env.add(seal);
-
-      const sealGlow = new THREE.Mesh(
-        new THREE.CircleGeometry(size * 0.16, 16),
-        new THREE.MeshBasicMaterial({
-          color: accent, transparent: true, opacity: 0.5,
-          blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide,
-        })
-      );
-      sealGlow.position.set(-fw * 0.16, -fh * 0.1, depth * 0.6);
-      sealGlow.userData.letterHit = false;
-      env.add(sealGlow);
 
       const foldGeo = new THREE.BufferGeometry().setFromPoints([
         new THREE.Vector3(-fw * 0.42, fh * 0.34, depth * 0.55),
@@ -671,31 +634,32 @@
       const raycaster = new THREE.Raycaster();
       const normalMatrix = new THREE.Matrix3();
       const placed = [];
-      const MIN_DIST = 0.22; // keep letters a few cm apart on the surface
+      const MIN_DIST = 0.30;
+      const SLOT_COUNT = 100;
 
-      messages.forEach((m, messageIndex)=>{
+      function slotParams(slot){
+        const t = slot / (SLOT_COUNT - 1);
+        const heightT = 0.30 + t * 0.52; // foliage band only
+        const turns = 6.2;
+        const ang = slot * (Math.PI * 2 * turns / SLOT_COUNT);
+        return { t, heightT, ang };
+      }
+
+      const usedSlots = new Set();
+      const list = (messages || []).slice(0, SLOT_COUNT);
+
+      list.forEach((m)=>{
         const sealColor = m.ornament_color || COLORS[hash(m.id) % COLORS.length];
         let placedOk = false;
+        const preferred = hash(String(m.id)) % SLOT_COUNT;
 
-        for (let attempt = 0; attempt < 14 && !placedOk; attempt++) {
-          const seed = hash(String(m.id) + ':' + attempt);
-          const base = ornamentPositionFromId(m.id);
-          // jitter angle/height deterministically per attempt to avoid overlaps
-          const angJ = ((seed % 1000) / 1000 - 0.5) * 1.15 + attempt * 0.37;
-          const tJ = THREE.MathUtils.clamp(base.t + ((seed >>> 9) % 100) / 100 * 0.2 - 0.05, 0.12, 0.95);
-          const y = THREE.MathUtils.clamp(
-            1.05 + tJ * 1.95 + ((seed >>> 5) % 50) / 50 * 0.25 - 0.1,
-            treeBox.min.y + treeSize.y * 0.25,
-            treeBox.max.y - treeSize.y * 0.1
-          );
-          const minR = 0.48 + (1 - tJ) * 0.12;
-          const maxR = 0.62 + tJ * 0.90;
-          const r = minR + ((seed >>> 11) % 1000) / 1000 * (maxR - minR);
-          const ang = base.ang + angJ;
-          const dirOut = new THREE.Vector3(Math.sin(ang) * r, 0, Math.cos(ang) * r).normalize();
-          if (dirOut.lengthSq() < 0.01) dirOut.set(0, 0, 1);
-
-          const reach = Math.max(treeSize.x, treeSize.z) * 0.95 + 0.55;
+        for (let attempt = 0; attempt < SLOT_COUNT && !placedOk; attempt++) {
+          const slot = (preferred + attempt * 7) % SLOT_COUNT;
+          if (usedSlots.has(slot)) continue;
+          const sp = slotParams(slot);
+          const y = treeBox.min.y + treeSize.y * sp.heightT;
+          const dirOut = new THREE.Vector3(Math.sin(sp.ang), 0, Math.cos(sp.ang)).normalize();
+          const reach = Math.max(treeSize.x, treeSize.z) * (0.85 + sp.t * 0.35) + 0.6;
           const origin = new THREE.Vector3(
             treeCenter.x + dirOut.x * reach,
             y,
@@ -708,92 +672,40 @@
           const hit = hits[0];
           const radial = Math.hypot(hit.point.x - treeCenter.x, hit.point.z - treeCenter.z);
           const heightRatio = (hit.point.y - treeBox.min.y) / Math.max(treeSize.y, 0.001);
-          if (radial < 0.28 + (1 - heightRatio) * 0.1) continue;
+          // Leaves only — reject trunk core
+          const minRadial = 0.40 + (1 - heightRatio) * 0.14;
+          if (radial < minRadial) continue;
+          if (heightRatio < 0.26) continue;
 
           let surfaceNormal = hit.face
             ? hit.face.normal.clone().applyNormalMatrix(normalMatrix.getNormalMatrix(hit.object.matrixWorld)).normalize()
             : dirOut.clone();
           if (surfaceNormal.dot(dirOut) < 0) surfaceNormal.negate();
-          surfaceNormal.y *= 0.12;
+          surfaceNormal.y *= 0.1;
           surfaceNormal.normalize();
           if (surfaceNormal.lengthSq() < 0.01) surfaceNormal.copy(dirOut);
 
-          const attach = hit.point.clone().addScaledVector(surfaceNormal, 0.008);
+          // Top short peg, bottom longer peg (clear dense lower leaves)
+          const pegLen = 0.05 + (1 - heightRatio) * 0.24;
+          const push = 0.018 + (1 - heightRatio) * 0.08;
+          const attach = hit.point.clone().addScaledVector(surfaceNormal, push);
           if (placed.some((q) => q.distanceTo(attach) < MIN_DIST)) continue;
 
-          const size = 0.065 + tJ * 0.04;
-          // Lower on tree => longer peg so letter stays outside denser canopy
-          const pegLen = 0.13 + (1 - heightRatio) * 0.045;
+          const size = 0.055 + sp.t * 0.035;
           const letter = makeLetterFromModel(size, sealColor, pegLen);
           letter.position.copy(attach);
           const outwardFlat = new THREE.Vector3(surfaceNormal.x, 0, surfaceNormal.z).normalize();
           if (outwardFlat.lengthSq() < 0.01) outwardFlat.set(0, 0, 1);
-          letter.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), surfaceNormal);
+          letter.rotation.set(0, Math.atan2(outwardFlat.x, outwardFlat.z), 0);
           letter.userData.msg = m;
           letter.userData.baseScale = 1;
           letter.userData.isLetter = true;
           letter.userData.msgId = m.id;
           ornamentGroup.add(letter);
-          if (!window.__letterById) window.__letterById = {};
           window.__letterById[m.id] = letter;
           placed.push(attach);
+          usedSlots.add(slot);
           placedOk = true;
-        }
-
-        // Fallback: search the actual tree mesh from many angles/heights.
-        // This keeps every envelope attached to the canopy instead of floating nearby.
-        if (!placedOk) {
-          const seed = hash(String(m.id) + ':surface-fallback');
-          const reach = Math.max(treeSize.x, treeSize.z) * 1.15 + 0.4;
-          const angleOffset = ((seed % 1000) / 1000) * Math.PI * 2;
-          const heightOffset = ((seed >>> 8) % 7);
-          let surfaceHit = null;
-          let surfaceDir = null;
-
-          for (let h = 0; h < 9 && !surfaceHit; h++) {
-            const level = (h + heightOffset) % 9;
-            const y = treeBox.min.y + treeSize.y * (0.18 + level * 0.085);
-            for (let a = 0; a < 48 && !surfaceHit; a++) {
-              const angle = angleOffset + (a / 48) * Math.PI * 2;
-              const dir = new THREE.Vector3(Math.sin(angle), 0, Math.cos(angle));
-              const origin = new THREE.Vector3(
-                treeCenter.x + dir.x * reach,
-                y,
-                treeCenter.z + dir.z * reach
-              );
-              raycaster.set(origin, dir.clone().negate());
-              const hits = raycaster.intersectObject(treeRoot, true);
-              if (!hits.length) continue;
-              const candidate = hits[0];
-              const candidateNormal = candidate.face
-                ? candidate.face.normal.clone().applyNormalMatrix(normalMatrix.getNormalMatrix(candidate.object.matrixWorld)).normalize()
-                : dir.clone();
-              if (candidateNormal.dot(dir) < 0) candidateNormal.negate();
-              if (placed.some((q) => q.distanceTo(candidate.point) < MIN_DIST)) continue;
-              surfaceHit = candidate;
-              surfaceDir = candidateNormal;
-            }
-          }
-
-          if (surfaceHit) {
-            const heightRatio = (surfaceHit.point.y - treeBox.min.y) / Math.max(treeSize.y, 0.001);
-            surfaceDir.y *= 0.12;
-            surfaceDir.normalize();
-            const attach = surfaceHit.point.clone().addScaledVector(surfaceDir, 0.008);
-            const size = 0.075 + heightRatio * 0.025;
-            const letter = makeLetterFromModel(size, sealColor, 0.15);
-            letter.position.copy(attach);
-            const outwardFlat = new THREE.Vector3(surfaceDir.x, 0, surfaceDir.z).normalize();
-            if (outwardFlat.lengthSq() < 0.01) outwardFlat.set(0, 0, 1);
-            letter.rotation.set(0, Math.atan2(outwardFlat.x, outwardFlat.z), 0);
-            letter.userData.msg = m;
-            letter.userData.baseScale = 1;
-            letter.userData.isLetter = true;
-            letter.userData.msgId = m.id;
-            ornamentGroup.add(letter);
-            window.__letterById[m.id] = letter;
-            placed.push(attach);
-          }
         }
       });
     }
